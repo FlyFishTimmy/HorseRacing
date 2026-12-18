@@ -242,6 +242,7 @@ function startRace() {
     app.timeScale += ((app.cine ? app.cine.scale : 1) - app.timeScale) * Math.min(1, dt * 8);
     const dtRace = dt * app.timeScale;
     if (app.racing) app.race.step(dtRace);
+    if (app.racing) forceTestEvent();
     processLog(now);
     if (app.racing) watchRace(now);
     app.race.chaosPaused = !!app.cine;
@@ -340,11 +341,14 @@ function watchRace(now) {
 
 // ---------- Slow-mo camera ----------
 // Every event gets a slow-motion zoom; big ones get a longer, slower, closer shot.
+// An event can tweak its shot with a `cine` field ({ zoom, scale, ms }).
 function cineFor(entry) {
-  if (!entry.horse) return { horseId: null, zoom: 1, scale: entry.big ? 0.3 : 0.4, ms: entry.big ? 5000 : 3800 };
-  return entry.big
-    ? { horseId: entry.horse.id, zoom: 2.1, scale: 0.2, ms: 6500 }
-    : { horseId: entry.horse.id, zoom: 1.75, scale: 0.3, ms: 4200 };
+  const shot = !entry.horse
+    ? { horseId: null, zoom: 1, scale: entry.big ? 0.3 : 0.4, ms: entry.big ? 5000 : 3800 }
+    : entry.big
+      ? { horseId: entry.horse.id, zoom: 2.1, scale: 0.2, ms: 6500 }
+      : { horseId: entry.horse.id, zoom: 1.75, scale: 0.3, ms: 4200 };
+  return entry.cine ? { ...shot, ...entry.cine } : shot;
 }
 
 function startCine(c, now) {
@@ -394,7 +398,6 @@ function resolveDrinks(entry) {
       return (who === 'backers' || who === 'other') && horse ? { kind: 'none', text: `Nobody backed ${horse.name}` } : null;
     }
     const names = who === 'everyone' ? 'Everyone' : joinNames(group.map((p) => esc(p.name)));
-    if (spec.dare) return { kind: 'dare', text: `${names}: ${esc(spec.dare)}` };
     for (const p of group) p[spec.kind === 'give' ? 'given' : 'drunk'] += spec.sips;
     return { kind: spec.kind, text: `${names} ${spec.kind === 'give' ? 'hand out' : 'drink'} ${plural(spec.sips, 'sip')}` };
   }).filter(Boolean);
@@ -547,6 +550,18 @@ $('#rules-list').innerHTML = RULES_TEXT.map((r) => `<li>${r}</li>`).join('');
 renderLobby();
 showScreen('lobby');
 $('#player-name').focus();
+
+// Testing: index.html?demo=race&event=meteor fires that event about 4 seconds in.
+const FORCE_EVENT = new URLSearchParams(location.search).get('event');
+function forceTestEvent() {
+  const race = app.race;
+  if (!FORCE_EVENT || race.forced || race.time < 4 || app.cine) return;
+  const ev = RACE_EVENTS.find((e) => e.id === FORCE_EVENT);
+  race.forced = true;
+  if (!ev) return console.warn(`No event with id "${FORCE_EVENT}"`);
+  const h = ev.target === 'global' ? null : race.pickHorse(ev);
+  if (ev.target === 'global' || h) race.fire(ev, h);
+}
 
 // Open index.html?demo to skip setup: three players with random bets.
 if (new URLSearchParams(location.search).has('demo')) {

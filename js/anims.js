@@ -1123,4 +1123,123 @@ const ANIMS = {
       }
     },
   },
+
+  // Slot machine overlay (screen space, so it sits still while the camera zooms).
+  // opts.result comes from spinSlots(): reels stop one by one, then the wins light up.
+  slots: {
+    dur: 3.2,
+    draw(ctx, t, a, r) {
+      const { grid, wins, total } = a.opts.result;
+      ctx.setTransform(r.pxScale, 0, 0, r.pxScale, 0, 0);
+      const W = 340, H = 214, cell = 46, gap = 6;
+      const slide = t < 0.2 ? easeOut(t / 0.2) : t > 2.9 ? 1 - (t - 2.9) / 0.3 : 1;
+      const x0 = r.W / 2 - W / 2, y0 = lerp(-H - 20, 14, slide);
+      const stops = [0.5, 0.68, 0.86, 1.04, 1.22];
+      const done = t > 1.35;
+
+      // Cabinet
+      const body = ctx.createLinearGradient(0, y0, 0, y0 + H);
+      body.addColorStop(0, '#3b1a5c');
+      body.addColorStop(1, '#1a0b2e');
+      ctx.fillStyle = body;
+      roundRect(ctx, x0, y0, W, H, 16);
+      ctx.fill();
+      ctx.strokeStyle = '#ffc83d';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      for (let k = 0; k < 22; k++) {
+        const lx = x0 + 14 + k * ((W - 28) / 21);
+        ctx.fillStyle = (k + Math.floor(r.time * 10)) % 2 ? '#ffe98a' : '#6b4a00';
+        ellipse(ctx, lx, y0 + 9, 2.6, 2.6);
+        ctx.fill();
+      }
+      ctx.font = `22px ${DISPLAY_FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#2a0f00';
+      ctx.strokeText('🐴 HOOF FORTUNE 🐴', x0 + W / 2, y0 + 30);
+      ctx.fillStyle = '#ffc83d';
+      ctx.fillText('🐴 HOOF FORTUNE 🐴', x0 + W / 2, y0 + 30);
+
+      // Reels
+      const gx = x0 + (W - (5 * cell + 4 * gap)) / 2, gy = y0 + 48;
+      const strip = SLOT_SYMBOLS.map((x) => x.s);
+      for (let c = 0; c < 5; c++) {
+        const rx = gx + c * (cell + gap);
+        ctx.fillStyle = '#fff8e6';
+        roundRect(ctx, rx, gy, cell, cell * 3, 8);
+        ctx.fill();
+        ctx.save();
+        roundRect(ctx, rx, gy, cell, cell * 3, 8);
+        ctx.clip();
+        if (t < stops[c]) {
+          const roll = r.time * 1400 + c * 97;
+          const off = roll % cell;
+          for (let k = -1; k < 4; k++) {
+            const sym = strip[(Math.floor(roll / cell) + k * 5 + c) % strip.length];
+            emoji(ctx, sym, rx + cell / 2, gy + k * cell + off - cell / 2 + cell, 30, { alpha: 0.7 });
+          }
+          ctx.fillStyle = 'rgba(255,248,230,0.35)';
+          ctx.fillRect(rx, gy, cell, cell * 3);
+        } else {
+          const since = t - stops[c];
+          const bounce = since < 0.15 ? Math.sin((since / 0.15) * Math.PI) * 7 : 0;
+          for (let row = 0; row < 3; row++) {
+            const win = done && wins.some((w) => w.row === row && c < w.n);
+            const cy = gy + row * cell + cell / 2 + bounce;
+            if (win) {
+              ctx.fillStyle = Math.floor(r.time * 8) % 2 ? '#ffe14d' : '#ffb000';
+              ctx.fillRect(rx, gy + row * cell, cell, cell);
+            }
+            const pulse = win ? 1 + Math.sin(r.time * 14) * 0.12 : 1;
+            emoji(ctx, grid[row][c], rx + cell / 2, cy, 30 * pulse);
+          }
+        }
+        ctx.restore();
+      }
+      if (done) {
+        for (const w of wins) {
+          const ly = gy + w.row * cell + cell / 2;
+          ctx.strokeStyle = '#ff3b6b';
+          ctx.lineWidth = 4;
+          ctx.shadowColor = '#ff3b6b';
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.moveTo(gx - 4, ly);
+          ctx.lineTo(gx + w.n * (cell + gap) - gap + 4, ly);
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+        }
+      }
+
+      // Footer: stake, then the result
+      const fy = y0 + H - 18;
+      ctx.font = `18px ${DISPLAY_FONT}`;
+      if (!done) {
+        ctx.fillStyle = '#fff';
+        ctx.fillText('BET: 3 SIPS 🍺', x0 + W / 2, fy);
+      } else {
+        const pop = 1 + 0.4 * Math.max(0, 1 - (t - 1.35) * 5);
+        ctx.save();
+        ctx.translate(x0 + W / 2, fy);
+        ctx.scale(pop, pop);
+        ctx.font = `22px ${DISPLAY_FONT}`;
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = '#000';
+        const txt = total > 0 ? `WIN! HAND OUT ${total} 🍺` : 'BUST! −3 SIPS 💸';
+        ctx.strokeText(txt, 0, 0);
+        ctx.fillStyle = total > 0 ? '#3ddc84' : '#ff5a4e';
+        ctx.fillText(txt, 0, 0);
+        ctx.restore();
+        if (total > 0) {
+          for (let k = 0; k < 14; k++) {
+            const rng = seededRng(k + 3);
+            const q = ((t - 1.35) * 0.8 + rng()) % 1;
+            emoji(ctx, k % 2 ? '🪙' : '💰', x0 + rng() * W, y0 + q * (H + 60) - 20, 16 + rng() * 8, { rot: q * 6, alpha: slide });
+          }
+        }
+      }
+    },
+  },
 };

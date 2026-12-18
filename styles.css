@@ -314,7 +314,6 @@ input:focus { border-color: var(--gold); }
 .drink-line { font-size: 0.85rem; font-weight: 700; margin-top: 0.15rem; }
 .drink-line.give { color: var(--green); }
 .drink-line.drink { color: var(--red); }
-.drink-line.dare { color: #8fc7ff; }
 .drink-line.none { color: var(--muted); font-weight: 400; }
 
 .breaking {

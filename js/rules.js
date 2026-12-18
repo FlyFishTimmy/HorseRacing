@@ -10,7 +10,7 @@ const RULES_TEXT = [
   '🐌 Dead last: drink double your stake',
   '💉 Scratched before the start: drink your stake. No refunds!',
   '🚑 Horse never finishes (or gets DQ\'d): drink double your stake',
-  '🎲 Chaos events: drink, hand out or do the dare on the spot',
+  '🎲 Chaos events: drink or hand out sips on the spot',
 ];
 
 function winPayout(horse, stake) {

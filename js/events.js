@@ -22,8 +22,8 @@ const CHAOS = {
 //   big       full "BREAKING" banner plus a longer, slower slow-mo zoom
 //   when      (h, s, race) => bool   extra condition (global: (race) => bool)
 //   apply     (h, s, race) => text | { text, drink?, other?, icon? }
-//   drink     drinking prompt(s), a spec or array of specs:
-//               { who, kind: 'drink'|'give', sips }  or  { who, dare: 'text' }
+//   cine      optional camera override for the slow-mo shot: { zoom, scale, ms }
+//   drink     drinking prompt(s), a spec or array of specs: { who, kind: 'drink'|'give', sips }
 //             who: 'backers' (default), 'other' (backers of the `other` horse
 //             returned by apply), 'everyone', 'nonbackers', 'random', 'random2'
 //
@@ -31,15 +31,21 @@ const CHAOS = {
 //   race.addMod(h, { mul, dur, badge, pose, onEnd })  temporary effect;
 //        mul 0 freezes the horse, negative runs it backwards
 //        poses: wobble sleep tiltup flip shake float tiny giant spin fallen bounce
+//               backflip launched ball frozen hidden matrix
 //   race.knockOut(h, 'dnf'|'dq'|'scratched', { label, pose, badge, note })
-//        out poses: fallen, gone (vanishes), carried (lifted away), stand
+//        out poses: fallen, gone (vanishes), stand, squashed, and ones that animate
+//        the horse away: carried (eagle), sink (into the ground), twister (spun up
+//        into the sky), yanked (dragged to the edge of the track), balloon (floats off)
 //   race.fx(kind, h, opts)  animation, see ANIMS in js/anims.js:
 //        comic {text, color}  pop {emoji}  rising {emoji}  orbit {emoji}
 //        projectile {emoji}  arc {emoji, other?}
 //        flyby {emoji}  bolt  vortex  disco  lead {emoji}  camflash  drivein {emoji}
-//        sniper  swoop   global: streaker fireworks quake flock wind moon jumbotron {icon, text}
+//        sniper  swoop  meteor  piano  tornado  lasso  dragon  tentacle  inflate  siren
+//        cannon {pos, lane}  bullets  rainbow  clones  timestop  drone  paw  slots {result}
+//        global: streaker fireworks quake flock wind moon jumbotron {icon, text} stampede
 //   race.decal(h, emoji)  leave something on the track
-//   race.addWeather('rain'|'dark'|'flash', secs)  race.shake(secs)
+//   race.addWeather('rain'|'dark'|'flash'|'matrix'|'timestop', secs)  race.shake(secs)
+//   race.announce(h, { icon, text, drink, big, cine })  follow-up news, e.g. a delayed result
 //   race.randomOther(h, filter?)  race.active()  race.rng()  race.time
 //   s.position (0..1), s.sprite (emoji override), s.dqOnFinish = 'reason'
 //
@@ -48,10 +54,40 @@ const CHAOS = {
 
 const sip = (sips, who = 'backers') => ({ who, kind: 'drink', sips });
 const hand = (sips, who = 'backers') => ({ who, kind: 'give', sips });
-const dare = (text, who = 'backers') => ({ who, dare: text });
 const clampPos = (p) => Math.max(0, Math.min(0.97, p));
 const freeze = (race, h, dur, badge, pose = null, onEnd = null) => race.addMod(h, { mul: 0, dur, badge, pose, onEnd });
 const comic = (race, h, text, color) => race.fx('comic', h, { text, color });
+
+// Slot machine for the 'slots' event: 5 reels x 3 rows, each row pays a
+// left-to-right run of 3, 4 or 5 matching symbols. Rolled when the event fires,
+// the 'slots' animation then plays it out.
+const SLOT_SYMBOLS = [
+  { s: '🍒', pay: [1, 2, 3], w: 5 },
+  { s: '🍋', pay: [1, 2, 3], w: 5 },
+  { s: '🔔', pay: [2, 3, 4], w: 4 },
+  { s: '🍀', pay: [2, 3, 5], w: 3 },
+  { s: '🐴', pay: [3, 5, 8], w: 2 },
+  { s: '💎', pay: [4, 6, 10], w: 1 },
+];
+const SLOT_WIN_CHANCE = 0.45;  // roughly how often a spin lands a winning row
+const SLOT_MAX_PAYOUT = 12;
+
+function spinSlots(rng) {
+  const pick = () => weightedPick(SLOT_SYMBOLS, (x) => x.w, rng).s;
+  const grid = [0, 1, 2].map(() => [0, 1, 2, 3, 4].map(pick));   // grid[row][reel]
+  if (rng() < SLOT_WIN_CHANCE) {
+    const row = Math.floor(rng() * 3), sym = pick();
+    const n = 3 + Math.floor(rng() * rng() * 3);
+    for (let c = 0; c < n; c++) grid[row][c] = sym;
+  }
+  const wins = [];
+  grid.forEach((row, r) => {
+    let n = 1;
+    while (n < 5 && row[n] === row[0]) n++;
+    if (n >= 3) wins.push({ row: r, n, sym: row[0], pay: SLOT_SYMBOLS.find((x) => x.s === row[0]).pay[n - 3] });
+  });
+  return { grid, wins, total: Math.min(SLOT_MAX_PAYOUT, wins.reduce((sum, w) => sum + w.pay, 0)) };
+}
 
 const RACE_EVENTS = [
   // ===================== PADDOCK (before the gates open) =====================
@@ -77,7 +113,7 @@ const RACE_EVENTS = [
       race.addMod(h, { mul: 0.9, dur: 999, badge: '🥴', pose: 'wobble' });
       return `${h.name}'s jockey shows up absolutely hammered`;
     },
-    drink: [sip(1), dare('drink in solidarity with your jockey')],
+    drink: sip(2),
   },
   {
     id: 'vitamins', icon: '💪', phase: 'prerace', chance: 0.12,
@@ -161,7 +197,7 @@ const RACE_EVENTS = [
       race.knockOut(h, 'dnf', { label: 'QUIT', pose: 'stand', badge: '💔', note: 'Gave up on life' });
       return `${h.name} sees its ex in the crowd and just… gives up`;
     },
-    drink: [sip(2), dare('tell everyone about your worst ex, or drink 2 more')],
+    drink: sip(3),
   },
   {
     id: 'throwjockey', icon: '🤸', weight: 2, eliminates: true,
@@ -189,6 +225,141 @@ const RACE_EVENTS = [
       }
       return { text: `${h.name} cuts through the infield! Nobody noticed 🤫`, drink: hand(2) };
     },
+  },
+
+  {
+    id: 'meteor', icon: '☄️', weight: 1, once: true, eliminates: true, big: true,
+    cine: { zoom: 1.6, ms: 7500 },
+    when: (h, s) => s.position > 0.2,
+    apply: (h, s, race) => {
+      race.fx('meteor', h);
+      freeze(race, h, 0.55, '😨', 'shake', () => {
+        comic(race, h, 'KABOOM!', '#ff5a4e');
+        race.shake(0.6);
+        race.addWeather('flash', 0.12);
+        race.decal(h, '🕳️');
+        race.knockOut(h, 'dnf', { label: 'VAPORIZED', pose: 'gone', badge: '☄️', note: 'Hit by a meteor' });
+      });
+      return `A METEOR falls out of the sky… straight onto ${h.name}!`;
+    },
+    drink: [sip(3), sip(1, 'everyone')],
+  },
+  {
+    id: 'piano', icon: '🎹', weight: 1, once: true, eliminates: true, big: true,
+    cine: { zoom: 2, ms: 7000 },
+    when: (h, s) => s.position > 0.15,
+    apply: (h, s, race) => {
+      race.fx('piano', h);
+      freeze(race, h, 0.5, '❗', 'shake', () => {
+        comic(race, h, 'KER-PLUNK!', '#ffc83d');
+        race.shake(0.3);
+        race.decal(h, '🎹');
+        race.knockOut(h, 'dnf', { label: 'FLATTENED', pose: 'squashed', badge: '💫', note: 'Flattened by a falling piano' });
+      });
+      return `Movers drop a GRAND PIANO off the grandstand roof… right onto ${h.name}!`;
+    },
+    drink: sip(3),
+  },
+  {
+    id: 'tornado', icon: '🌪️', weight: 1, once: true, eliminates: true, big: true,
+    cine: { zoom: 1.5, ms: 8000 },
+    when: (h, s) => s.position > 0.2,
+    apply: (h, s, race) => {
+      race.fx('tornado', h);
+      race.fx('wind');
+      freeze(race, h, 0.4, '😱', 'shake', () => {
+        comic(race, h, 'WHOOOSH!', '#8fc7ff');
+        race.knockOut(h, 'dnf', { label: 'BLOWN AWAY', pose: 'twister', badge: '🌪️', note: 'Sucked up by a tornado' });
+      });
+      return `A TORNADO touches down and sucks ${h.name} into the sky!`;
+    },
+    drink: [sip(3), sip(1, 'random')],
+  },
+  {
+    id: 'lasso', icon: '🤠', weight: 1.2, once: true, eliminates: true, big: true,
+    cine: { zoom: 1.7, ms: 7500 },
+    when: (h, s) => s.position > 0.15,
+    apply: (h, s, race) => {
+      race.fx('lasso', h);
+      freeze(race, h, 0.6, '😳', null, () => {
+        comic(race, h, 'YOINK!', '#ffc83d');
+        race.knockOut(h, 'dnf', { label: 'RUSTLED', pose: 'yanked', badge: '🤠', note: 'Lassoed by a cowboy in the crowd' });
+      });
+      return `YEEHAW! A cowboy in the crowd LASSOS ${h.name} and drags it off the track!`;
+    },
+    drink: sip(2),
+  },
+  {
+    id: 'dragon', icon: '🐉', weight: 1, once: true, eliminates: true, big: true,
+    cine: { zoom: 1.6, ms: 8500 },
+    when: (h, s) => s.position > 0.25,
+    apply: (h, s, race) => {
+      race.fx('dragon', h);
+      freeze(race, h, 1.05, '😱', 'shake', () => {
+        s.sprite = '🍖';
+        race.fx('rising', h, { emoji: '💨' });
+        comic(race, h, 'CRISPY!', '#ff9d00');
+        race.knockOut(h, 'dnf', { label: 'ROASTED', pose: 'stand', badge: '🔥', note: 'Roasted by a dragon' });
+      });
+      return `A DRAGON swoops down and ROASTS ${h.name}! Smells like barbecue`;
+    },
+    drink: [sip(3), hand(1, 'nonbackers')],
+  },
+  {
+    id: 'kraken', icon: '🐙', weight: 1, once: true, eliminates: true, big: true,
+    cine: { zoom: 1.9, ms: 8000 },
+    when: (h, s) => s.position > 0.2,
+    apply: (h, s, race) => {
+      race.fx('tentacle', h);
+      race.shake(0.3);
+      freeze(race, h, 0.75, '😱', 'shake', () => {
+        comic(race, h, 'GLORP!', '#c38bff');
+        race.decal(h, '🕳️');
+        race.knockOut(h, 'dnf', { label: 'DRAGGED UNDER', pose: 'sink', badge: '🐙', note: 'Dragged underground by a tentacle' });
+      });
+      return `The track cracks open… a TENTACLE grabs ${h.name} and drags it under!`;
+    },
+    drink: [sip(3), sip(1, 'random')],
+  },
+  {
+    id: 'balloons', icon: '🎈', weight: 1.2, once: true, eliminates: true, big: true,
+    cine: { zoom: 1.6, scale: 0.3, ms: 7500 },
+    apply: (h, s, race) => {
+      race.fx('inflate', h);
+      freeze(race, h, 0.8, '🎈', null, () => {
+        comic(race, h, 'BYE!', '#ff8fd8');
+        race.knockOut(h, 'dnf', { label: 'FLOATED OFF', pose: 'balloon', badge: '🎈', note: 'Floated away on balloons' });
+      });
+      return `${h.name}'s jockey ties 100 balloons to the saddle "for aerodynamics". Up, up and away!`;
+    },
+    drink: sip(2),
+  },
+  {
+    id: 'arrest', icon: '🚓', weight: 1.2, once: true, eliminates: true, big: true,
+    apply: (h, s, race) => {
+      const crimes = ['tax fraud', 'smuggling carrots', 'an unpaid bar tab', 'impersonating a zebra', 'illegal betting'];
+      const crime = crimes[Math.floor(race.rng() * crimes.length)];
+      race.fx('drivein', h, { emoji: '🚓' });
+      race.fx('siren', h);
+      freeze(race, h, 0.9, '🚨', null, () => {
+        comic(race, h, 'FREEZE!', '#4fa3ff');
+        race.knockOut(h, 'dq', { label: 'ARRESTED', pose: 'stand', badge: '🚔', note: `Arrested for ${crime}` });
+      });
+      return `POLICE storm the track! ${h.name}'s jockey is wanted for ${crime}`;
+    },
+    drink: sip(2),
+  },
+  {
+    id: 'strike', icon: '🪧', weight: 1, once: true, eliminates: true,
+    when: (h, s) => s.position > 0.3,
+    apply: (h, s, race) => {
+      comic(race, h, 'UNION!', '#ff5a4e');
+      race.pop(h, '🪧');
+      race.fx('rising', h, { emoji: '✊' });
+      race.knockOut(h, 'dnf', { label: 'ON STRIKE', pose: 'stand', badge: '🪧', note: 'Went on strike for better hay' });
+      return `${h.name} stops dead and goes ON STRIKE for better hay!`;
+    },
+    drink: [sip(2), sip(1, 'everyone')],
   },
 
   // ===================== MAYHEM (horse stops or slows) =====================
@@ -269,7 +440,7 @@ const RACE_EVENTS = [
       freeze(race, h, 2.2, '💫', 'fallen');
       return `A drunk fan runs onto the track and TACKLES ${h.name}!`;
     },
-    drink: [sip(1), dare('the drunkest player at the table drinks 1 too', 'everyone')],
+    drink: [sip(1), sip(1, 'random')],
   },
   {
     id: 'dance', icon: '💃', weight: 2,
@@ -278,7 +449,7 @@ const RACE_EVENTS = [
       freeze(race, h, 2.5, '💃', 'bounce');
       return `${h.name} stops to show off some dance moves`;
     },
-    drink: dare('stand up and dance for 10 seconds, or drink 2'),
+    drink: [sip(1), hand(1)],
   },
   {
     id: 'poop', icon: '💩', weight: 3,
@@ -298,7 +469,7 @@ const RACE_EVENTS = [
       race.addMod(h, { mul: 0.4, dur: 2.5, badge: '📱' });
       return `${h.name}'s jockey answers a phone call mid-race`;
     },
-    drink: dare('text someone "neigh" right now, or drink 2'),
+    drink: sip(2),
   },
   {
     id: 'selfie', icon: '🤳', weight: 2,
@@ -308,7 +479,7 @@ const RACE_EVENTS = [
       freeze(race, h, 1.8, '🤳');
       return `${h.name}'s jockey stops for a selfie`;
     },
-    drink: dare('group selfie! Last one in the shot drinks 2', 'everyone'),
+    drink: [sip(1), sip(1, 'random')],
   },
   {
     id: 'beertent', icon: '🍺', weight: 3,
@@ -318,7 +489,7 @@ const RACE_EVENTS = [
       race.addMod(h, { mul: 0.7, dur: 4, badge: '🍺', pose: 'wobble' });
       return `${h.name} detours through the beer tent`;
     },
-    drink: [sip(2), dare('match your horse')],
+    drink: sip(3),
   },
   {
     id: 'proposal', icon: '💍', weight: 2,
@@ -328,7 +499,7 @@ const RACE_EVENTS = [
       freeze(race, h, 2.5, '💍');
       return `${h.name}'s jockey stops to propose to someone in the crowd. They said yes!`;
     },
-    drink: [sip(1, 'everyone'), dare('raise a toast to the happy couple', 'everyone')],
+    drink: sip(2, 'everyone'),
   },
   {
     id: 'cramp', icon: '🦵', weight: 3, luck: 'bad',
@@ -369,7 +540,7 @@ const RACE_EVENTS = [
       race.addMod(h, { mul: 0.9, dur: 2.5, badge: '😍' });
       return { text: `${h.name} falls in love with ${o.name} and drops back to flirt`, other: o };
     },
-    drink: [sip(1), dare('compliment the player on your left', 'other')],
+    drink: [sip(1), sip(1, 'other')],
   },
   {
     id: 'zombie', icon: '🧟', weight: 1.5,
@@ -383,7 +554,7 @@ const RACE_EVENTS = [
       });
       return `${h.name} collapses… wait… it's RISING AGAIN as a zombie horse!`;
     },
-    drink: [sip(1), dare('do your best zombie impression', 'random')],
+    drink: [sip(1), sip(1, 'random')],
   },
   {
     id: 'ufo', icon: '🛸', weight: 1.5, once: true, big: true,
@@ -469,7 +640,7 @@ const RACE_EVENTS = [
       comic(race, h, 'ACHOO!', '#8fc7ff');
       return `${h.name} sneezes so hard it shoots forward`;
     },
-    drink: [hand(1), dare('everyone say "bless you"! Last one drinks 1', 'everyone')],
+    drink: hand(1),
   },
   {
     id: 'wormhole', icon: '🌀', weight: 2,
@@ -514,6 +685,149 @@ const RACE_EVENTS = [
     drink: [hand(1), sip(1, 'other')],
   },
 
+  {
+    id: 'cannon', icon: '💣', weight: 1.5, luck: 'good', once: true, big: true,
+    cine: { zoom: 1.5, scale: 0.3, ms: 7000 },
+    when: (h, s) => s.position > 0.1 && s.position < 0.8,
+    apply: (h, s, race) => {
+      race.fx('cannon', h, { pos: s.position, lane: race.horses.indexOf(h) });
+      freeze(race, h, 0.55, null, 'hidden', () => {
+        comic(race, h, 'BOOM!', '#ff9d00');
+        race.shake(0.25);
+        s.velocity = 0.1;
+        race.addMod(h, {
+          mul: 3.5, dur: 0.8, badge: '🫨', pose: 'launched',
+          onEnd: () => { race.pop(h, '💨'); race.shake(0.15); },
+        });
+      });
+      return `${h.name} climbs into a CIRCUS CANNON… and fires itself down the track!`;
+    },
+    drink: hand(2),
+  },
+  {
+    id: 'bullettime', icon: '🕶️', weight: 1.2, luck: 'good', once: true, big: true,
+    cine: { zoom: 2.3, scale: 0.12, ms: 8000 },
+    apply: (h, s, race) => {
+      race.fx('bullets', h);
+      race.addWeather('matrix', 1.1);
+      freeze(race, h, 0.95, null, 'backflip', () => {
+        comic(race, h, 'WHOA.', '#3ddc84');
+        race.addMod(h, { mul: 1.4, dur: 3, badge: '😎' });
+      });
+      return `Someone opens fire on ${h.name}… and it BACKFLIPS over the bullets in slow motion!`;
+    },
+    drink: hand(2),
+  },
+  {
+    id: 'unicorn', icon: '🦄', weight: 1.2, luck: 'good', once: true,
+    when: (h, s) => !s.sprite,
+    apply: (h, s, race) => {
+      race.fx('camflash', h);
+      race.fx('rainbow', h);
+      comic(race, h, 'SPARKLE!', '#ff8fd8');
+      s.sprite = '🦄';
+      race.addMod(h, { mul: 1.4, dur: 3.5, badge: '🌈' });
+      return `${h.name} drinks from a magic puddle and turns into a UNICORN!`;
+    },
+    drink: hand(2),
+  },
+  {
+    id: 'clones', icon: '🧬', weight: 1.5,
+    apply: (h, s, race) => {
+      race.fx('clones', h);
+      race.pop(h, '💨');
+      comic(race, h, 'POOF!', '#4fd8ff');
+      race.addMod(h, { mul: 1.4, dur: 3, badge: '🧬' });
+      return `${h.name} splits into FOUR horses! Nobody knows which one is real`;
+    },
+    drink: [hand(1), sip(1, 'random')],
+  },
+  {
+    id: 'timestop', icon: '⏱️', weight: 1, luck: 'good', once: true, big: true,
+    cine: { zoom: 1.35, scale: 0.4, ms: 6000 },
+    apply: (h, s, race) => {
+      race.fx('timestop', h);
+      race.addWeather('timestop', 3);
+      for (const o of race.active()) if (o !== h) freeze(race, o, 3, '⏸️', 'frozen');
+      race.addMod(h, { mul: 1.2, dur: 3, badge: '⏱️' });
+      return `${h.name} STOPS TIME! Everyone else is frozen solid`;
+    },
+    drink: [hand(2), sip(1, 'nonbackers')],
+  },
+  {
+    id: 'bowling', icon: '🎳', weight: 1.5,
+    when: (h, s, race) => !!race.randomOther(h, (o, os) => Math.abs(os.position - s.position) < 0.03),
+    apply: (h, s, race) => {
+      const pins = race.active()
+        .filter((o) => o !== h && Math.abs(race.state[o.id].position - s.position) < 0.03)
+        .slice(0, 3);
+      comic(race, h, pins.length >= 3 ? 'STRIKE!' : 'BOWLED!', '#ff5a4e');
+      race.addMod(h, { mul: 1.5, dur: 1.4, badge: '🎳', pose: 'ball' });
+      for (const o of pins) {
+        freeze(race, o, 0.3, '😨', null, () => {
+          race.pop(o, '🎳');
+          freeze(race, o, 1.6, '💫', 'fallen');
+        });
+      }
+      const n = pins.length;
+      return {
+        text: `${h.name} curls into a ball and goes BOWLING through ${n} horse${n === 1 ? '' : 's'}!`,
+        other: pins[0],
+        drink: [hand(n), sip(1, 'other')],
+      };
+    },
+  },
+  {
+    id: 'catpaw', icon: '🐈', weight: 1.5, luck: 'bad',
+    when: (h, s) => s.position > 0.15,
+    apply: (h, s, race) => {
+      race.fx('paw', h);
+      freeze(race, h, 0.5, '😨', 'shake', () => {
+        comic(race, h, 'BAP!', '#ff8fd8');
+        s.velocity = -0.07;
+        race.addMod(h, { mul: -2.2, dur: 0.7, badge: '💫', pose: 'spin' });
+      });
+      return `A GIANT CAT spots ${h.name} and bats it around like a toy`;
+    },
+    drink: sip(2),
+  },
+  {
+    id: 'drone', icon: '🚁', weight: 2, luck: 'good',
+    apply: (h, s, race) => {
+      race.fx('drone', h);
+      race.addMod(h, {
+        mul: 1, dur: 0.8,
+        onEnd: () => {
+          comic(race, h, 'GULP!', '#3ddc84');
+          race.addMod(h, { mul: 1.8, dur: 2.5, badge: '⚡' });
+        },
+      });
+      return `A sponsor drone drops an energy drink to ${h.name}`;
+    },
+    drink: hand(1),
+  },
+  {
+    // The horse gambles 3 sips: the reels play out, then the result is announced.
+    id: 'slots', icon: '🎰', weight: 2, once: true,
+    cine: { zoom: 1.3, scale: 0.3, ms: 7500 },
+    apply: (h, s, race) => {
+      const result = spinSlots(race.rng);
+      race.fx('slots', h, { result });
+      freeze(race, h, 2.1, '🎰', null, () => {
+        const shot = { zoom: 1.6, scale: 0.5, ms: 2800 };
+        if (result.total > 0) {
+          race.pop(h, '💰');
+          comic(race, h, 'JACKPOT!', '#3ddc84');
+          race.announce(h, { icon: '🤑', text: `${h.name} WINS ${result.total} on the slots!`, drink: hand(result.total), cine: shot });
+        } else {
+          comic(race, h, 'BUST!', '#ff5a4e');
+          race.announce(h, { icon: '💸', text: `${h.name} loses the 3-sip stake on the slots`, drink: sip(3), cine: shot });
+        }
+      });
+      return { text: `${h.name} stops at the HOOF FORTUNE slot machine and bets 3 sips!`, drink: null };
+    },
+  },
+
   // ===================== WHOLE TRACK =====================
   {
     id: 'rain', icon: '🌧️', target: 'global', weight: 2, once: true,
@@ -546,7 +860,7 @@ const RACE_EVENTS = [
       }
       return 'EARTHQUAKE! The whole field gets shuffled';
     },
-    drink: dare('everyone switch seats. Last one seated drinks 2', 'everyone'),
+    drink: sip(2, 'everyone'),
   },
   {
     id: 'tailwind', icon: '🌬️', target: 'global', weight: 2,
@@ -582,7 +896,7 @@ const RACE_EVENTS = [
       for (const a of race.active()) race.addMod(a, { mul: 0.85, dur: 5, pose: 'bounce' });
       return 'Gravity malfunction! Everyone bounces in slow motion';
     },
-    drink: dare('everyone do a slow-motion cheers', 'everyone'),
+    drink: sip(1, 'everyone'),
   },
   {
     id: 'pigeons', icon: '🐦', target: 'global', weight: 2,
@@ -606,9 +920,9 @@ const RACE_EVENTS = [
     id: 'kisscam', icon: '💋', target: 'global', weight: 1.5, once: true,
     apply: (h, s, race) => {
       race.fx('jumbotron', null, { icon: '💋', text: 'KISS CAM!' });
-      return 'The KISS CAM lands on two players!';
+      return 'The KISS CAM lands on two players! Pucker up or drink up';
     },
-    drink: dare('kiss (a cheek works) or both drink 2', 'random2'),
+    drink: sip(2, 'random2'),
   },
   {
     id: 'neigh', icon: '🐴', target: 'global', weight: 2, once: true,
@@ -616,15 +930,15 @@ const RACE_EVENTS = [
       race.fx('jumbotron', null, { icon: '🐴', text: 'NEIGH-OFF!' });
       return 'The commentator demands a NEIGH-OFF';
     },
-    drink: dare('everyone neigh like a horse! Last one drinks 2', 'everyone'),
+    drink: [sip(1, 'everyone'), sip(1, 'random')],
   },
   {
     id: 'hydrate', icon: '💧', target: 'global', weight: 1, once: true,
     apply: (h, s, race) => {
       race.fx('jumbotron', null, { icon: '💧', text: 'HYDRATE!' });
-      return 'Stewards order a hydration break';
+      return 'Hydration break! (Make this sip a water. Stewards\' orders)';
     },
-    drink: dare('everyone drink a glass of water. Seriously.', 'everyone'),
+    drink: sip(1, 'everyone'),
   },
   {
     id: 'mexicanwave', icon: '🙌', target: 'global', weight: 1.5, once: true,
@@ -633,6 +947,17 @@ const RACE_EVENTS = [
       race.fx('wave');
       return 'The crowd starts a Mexican wave!';
     },
-    drink: dare('do the wave around the table. Whoever messes it up drinks 2', 'everyone'),
+    drink: [sip(1, 'everyone'), sip(1, 'random')],
+  },
+  {
+    id: 'stampede', icon: '🐄', target: 'global', weight: 1.5, once: true, big: true,
+    apply: (h, s, race) => {
+      race.fx('stampede');
+      race.shake(1.2);
+      const hit = [...race.active()].sort(() => race.rng() - 0.5).slice(0, 4);
+      for (const a of hit) freeze(race, a, 1.8, '🐄', 'shake');
+      return 'COW STAMPEDE! A herd thunders straight across the track';
+    },
+    drink: [sip(1, 'everyone'), sip(1, 'random')],
   },
 ];

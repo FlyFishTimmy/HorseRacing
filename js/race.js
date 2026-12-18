@@ -1,6 +1,6 @@
 // Race simulation. No DOM in here: it just advances horse state over time.
 // Events (js/events.js) act on the race through the helper methods below:
-// addMod, knockOut, fx, pop, decal, addWeather, shake, randomOther, canEliminate.
+// addMod, knockOut, fx, pop, decal, addWeather, shake, randomOther, canEliminate, announce.
 
 // Overall pace. Lower = longer race (0.42 ≈ 40 seconds).
 const RACE_PACE = 0.42;
@@ -232,8 +232,13 @@ class Race {
       : typeof ev.drink === 'function' ? ev.drink(h, s, this) : ev.drink;
     this.log.push({
       time: this.time, id: ev.id, icon: res.icon || ev.icon, text: res.text,
-      drink: drink || null, horse: h, other: res.other || null, big: !!ev.big,
+      drink: drink || null, horse: h, other: res.other || null, big: !!ev.big, cine: ev.cine || null,
     });
+  }
+
+  // Follow-up news from an event that plays out over time (e.g. the slot result).
+  announce(h, { icon, text, drink = null, big = false, cine = null }) {
+    this.log.push({ time: this.time, id: 'announce', icon, text, drink, horse: h, other: null, big, cine });
   }
 
   // Finished horses first (by time), then runners by position, then knocked-out horses.
