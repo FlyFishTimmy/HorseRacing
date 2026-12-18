@@ -11,12 +11,13 @@ function seededRng(seed) {
   };
 }
 
-function simulateWinChances(horses, events, runs = 400) {
+function simulateWinChances(horses, events, runs = 300) {
   const rng = seededRng(1234);
   const wins = Object.fromEntries(horses.map((h) => [h.id, 0]));
   for (let i = 0; i < runs; i++) {
     const race = new Race(horses, events, rng);
-    while (!race.done) race.step(1 / 30);
+    race.prerace(CHAOS.preraceMax);
+    while (!race.done) race.step(1 / 15);
     wins[race.finishOrder[0].id]++;
   }
   return Object.fromEntries(horses.map((h) => [h.id, wins[h.id] / runs]));

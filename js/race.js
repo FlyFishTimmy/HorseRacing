@@ -1,38 +1,148 @@
 // Race simulation. No DOM in here: it just advances horse state over time.
+// Events (js/events.js) act on the race through the helper methods below:
+// addMod, knockOut, fx, pop, decal, addWeather, shake, randomOther, canEliminate.
+
+// Overall pace. Lower = longer race (0.42 ≈ 40 seconds).
+const RACE_PACE = 0.42;
+
+function weightedPick(items, weightOf, rng) {
+  const total = items.reduce((sum, it) => sum + weightOf(it), 0);
+  if (total <= 0) return null;
+  let r = rng() * total;
+  for (const it of items) {
+    r -= weightOf(it);
+    if (r < 0) return it;
+  }
+  return items[items.length - 1];
+}
 
 class Race {
   constructor(horses, events = [], rng = Math.random) {
     this.horses = horses;
-    this.rng = rng;
     this.events = events;
+    this.rng = rng;
     this.time = 0;
-    this.finishOrder = [];
-    this.log = []; // { time, id, icon, text, drink, horse }
+    this.finishOrder = [];   // horses that crossed the line legally, in order
+    this.log = [];           // { time, id, icon, text, drink, horse, other, big }
+    this.anims = [];         // { kind, horseId, otherId, opts, time } visual effects (see render.js)
+    this.decals = [];        // { lane, position, emoji } things left lying on the track
+    this.weather = [];       // { type, start, until } track-wide visuals
+    this.shakeUntil = 0;
+    this.used = new Set();   // ids of events that already fired
+    this.lastEventAt = -99;
+    this.chaosPaused = false; // the game pauses chaos while the camera is busy with an event
     this.state = {};
     for (const h of horses) {
       this.state[h.id] = {
-        position: 0,          // 0 = start, 1 = finish line
+        position: 0,         // 0 = start, 1 = finish line
         velocity: 0,
-        wobble: 0,            // slow random drift so horses jostle
-        mods: [],             // temporary speed modifiers from events
+        wobble: 0,           // slow random drift so horses jostle
+        mods: [],            // temporary effects: { speedMul, start, until, badge, pose, onEnd }
         finished: false,
         finishTime: null,
+        out: null,           // { reason: 'dnf'|'dq'|'scratched', label, pose, badge, time, note }
+        sprite: null,        // emoji override, e.g. riderless horse
+        dqOnFinish: null,    // reason text: horse is disqualified when it crosses the line
       };
     }
   }
 
   get done() {
-    return this.finishOrder.length === this.horses.length;
+    return this.horses.every((h) => this.state[h.id].finished || this.state[h.id].out);
+  }
+
+  // ---------- Helpers for events ----------
+  isRunning(h) {
+    const s = this.state[h.id];
+    return !s.finished && !s.out;
+  }
+
+  active() {
+    return this.horses.filter((h) => this.isRunning(h));
+  }
+
+  // Knock-outs are only allowed while more than 4 horses can still finish,
+  // so there is always a podium and a last place.
+  canEliminate() {
+    return this.horses.filter((h) => !this.state[h.id].out && !this.state[h.id].dqOnFinish).length > 4;
+  }
+
+  randomOther(h, filter = () => true) {
+    const others = this.active().filter((o) => o !== h && filter(o, this.state[o.id]));
+    return others.length ? others[Math.floor(this.rng() * others.length)] : null;
+  }
+
+  addMod(h, { mul = 1, dur, badge = null, pose = null, onEnd = null }) {
+    const m = { speedMul: mul, start: this.time, until: this.time + dur, badge, pose, onEnd };
+    this.state[h.id].mods.push(m);
+    return m;
+  }
+
+  knockOut(h, reason, { label, pose = 'fallen', badge = null, note = null } = {}) {
+    const s = this.state[h.id];
+    const defaults = { dnf: 'DNF', dq: 'DQ', scratched: 'SCRATCHED' };
+    s.out = { reason, label: label || defaults[reason], pose, badge, note, time: this.time };
+    s.mods = [];
+    s.velocity = 0;
+  }
+
+  // Visual effect; kinds are listed in ANIMS in js/render.js.
+  fx(kind, h = null, opts = {}) {
+    this.anims.push({ kind, horseId: h ? h.id : null, otherId: opts.other ? opts.other.id : null, opts, time: this.time });
+  }
+
+  pop(h, emoji) {
+    this.fx('pop', h, { emoji });
+  }
+
+  // Leaves something on the track where the horse is now (banana peel, dung…).
+  decal(h, emoji) {
+    this.decals.push({ lane: this.horses.indexOf(h), position: this.state[h.id].position, emoji });
+  }
+
+  addWeather(type, dur) {
+    this.weather.push({ type, start: this.time, until: this.time + dur });
+  }
+
+  shake(dur) {
+    this.shakeUntil = Math.max(this.shakeUntil, this.time + dur);
+  }
+
+  // ---------- Simulation ----------
+  // Rolls the paddock events once, before the gates open.
+  prerace(maxEvents = 2) {
+    const pool = this.events.filter((ev) => ev.phase === 'prerace');
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(this.rng() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    let fired = 0;
+    for (const ev of pool) {
+      if (fired >= maxEvents) break;
+      if (this.rng() >= ev.chance) continue;
+      const h = this.pickHorse(ev);
+      if (!h) continue;
+      this.fire(ev, h);
+      fired++;
+    }
   }
 
   step(dt) {
     this.time += dt;
     for (const h of this.horses) {
       const s = this.state[h.id];
-      if (s.finished) continue;
+      if (s.finished || s.out) continue;
+
+      // Expire effects (and run their follow-ups).
+      const expired = s.mods.filter((m) => m.until <= this.time);
+      if (expired.length) {
+        s.mods = s.mods.filter((m) => m.until > this.time);
+        for (const m of expired) m.onEnd?.(h, s, this);
+        if (s.out) continue;
+      }
 
       // Target speed from the speed stat (fraction of track per second).
-      let target = 0.055 + h.speed * 0.0022;
+      let target = (0.055 + h.speed * 0.0022) * RACE_PACE;
 
       // Fatigue: past a stamina-dependent point the horse slows down.
       const fatigueStart = 0.35 + h.stamina * 0.06;
@@ -43,45 +153,97 @@ class Race {
       s.wobble = Math.max(-0.14, Math.min(0.14, s.wobble));
       target *= 1 + s.wobble;
 
-      // Active event modifiers.
-      s.mods = s.mods.filter((m) => m.until > this.time);
-      for (const m of s.mods) target *= m.speedMul;
+      // Active effects. A multiplier of 0 freezes the horse on the spot.
+      let frozen = false;
+      for (const m of s.mods) {
+        if (m.speedMul === 0) frozen = true;
+        else target *= m.speedMul;
+      }
+      if (frozen) {
+        s.velocity = 0;
+        continue;
+      }
 
       // Acceleration toward target.
       const k = 0.3 + h.acceleration * 0.12;
       s.velocity += (target - s.velocity) * Math.min(1, k * dt);
-      s.position += s.velocity * dt;
+      s.position = Math.max(0, s.position + s.velocity * dt);
 
-      this.rollEvents(h, s);
-
-      if (s.position >= 1) {
-        s.position = 1;
-        s.finished = true;
-        s.finishTime = this.time;
-        this.finishOrder.push(h);
-      }
+      if (s.position >= 1) this.crossLine(h, s);
     }
+    this.rollEvents(dt);
   }
 
-  rollEvents(h, s) {
-    for (const ev of this.events) {
-      if (ev.when && !ev.when(h, s)) continue;
-      let chance = ev.chance;
-      if (ev.luckScaled === true) chance *= h.luck / 5;
-      if (ev.luckScaled === 'inverse') chance *= (11 - h.luck) / 5;
-      if (this.rng() >= chance) continue;
-      const text = ev.apply(h, s, this.time);
-      if (!text) continue;
-      const drink = typeof ev.drink === 'function' ? ev.drink(h, s) : ev.drink || null;
-      this.log.push({ time: this.time, id: ev.id, icon: ev.icon, text, drink, horse: h });
+  crossLine(h, s) {
+    s.position = 1;
+    s.finished = true;
+    s.finishTime = this.time;
+    s.mods = [];
+    if (!s.dqOnFinish) {
+      this.finishOrder.push(h);
+      return;
     }
+    s.out = { reason: 'dq', label: 'DQ', pose: 'stand', badge: '🚩', note: s.dqOnFinish, time: this.time };
+    this.log.push({
+      time: this.time, id: 'dq', icon: '🚩', big: true, horse: h, other: null,
+      text: `${h.name} crosses the line… and is DISQUALIFIED! (${s.dqOnFinish})`,
+      drink: { who: 'backers', kind: 'drink', sips: 2 },
+    });
   }
 
-  // Horses sorted by current position (leader first).
+  // Chaos: on average CHAOS.perSecond events a second, picked by weight.
+  rollEvents(dt) {
+    if (this.time < 3 || this.chaosPaused || this.finishOrder.length || this.done) return;
+    if (this.time - this.lastEventAt < CHAOS.minGap) return;
+    if (this.rng() >= CHAOS.perSecond * dt) return;
+    const options = this.events.filter((ev) => {
+      if (ev.phase === 'prerace') return false;
+      if (ev.once && this.used.has(ev.id)) return false;
+      if (ev.target === 'global') return !ev.when || ev.when(this);
+      return this.candidates(ev).length > 0;
+    });
+    const ev = weightedPick(options, (e) => e.weight ?? 1, this.rng);
+    if (ev) this.fire(ev, ev.target === 'global' ? null : this.pickHorse(ev));
+  }
+
+  candidates(ev) {
+    return this.horses.filter((h) => {
+      const s = this.state[h.id];
+      if (ev.phase === 'prerace' ? s.out : !this.isRunning(h)) return false;
+      if (ev.eliminates && !this.canEliminate()) return false;
+      return !ev.when || ev.when(h, s, this);
+    });
+  }
+
+  // Lucky horses attract good events, unlucky ones attract bad events.
+  pickHorse(ev) {
+    const weight = (h) => (ev.luck === 'good' ? h.luck : ev.luck === 'bad' ? 11 - h.luck : 1);
+    return weightedPick(this.candidates(ev), weight, this.rng);
+  }
+
+  fire(ev, h) {
+    this.used.add(ev.id);
+    this.lastEventAt = this.time;
+    const s = h ? this.state[h.id] : null;
+    let res = ev.apply(h, s, this);
+    if (!res) return;
+    if (typeof res === 'string') res = { text: res };
+    const drink = res.drink !== undefined ? res.drink
+      : typeof ev.drink === 'function' ? ev.drink(h, s, this) : ev.drink;
+    this.log.push({
+      time: this.time, id: ev.id, icon: res.icon || ev.icon, text: res.text,
+      drink: drink || null, horse: h, other: res.other || null, big: !!ev.big,
+    });
+  }
+
+  // Finished horses first (by time), then runners by position, then knocked-out horses.
   standings() {
+    const rank = (s) => (s.out ? 2 : s.finished ? 0 : 1);
     return [...this.horses].sort((a, b) => {
       const sa = this.state[a.id], sb = this.state[b.id];
-      if (sa.finished && sb.finished) return sa.finishTime - sb.finishTime;
+      const ra = rank(sa), rb = rank(sb);
+      if (ra !== rb) return ra - rb;
+      if (ra === 0) return sa.finishTime - sb.finishTime;
       return sb.position - sa.position;
     });
   }

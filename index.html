@@ -47,7 +47,7 @@
         </div>
         <div class="stake-picker">
           <span class="label">Stake (sips)</span>
-          <div id="stakes" class="stakes"></div>
+          <input id="stake-input" class="stake-input" type="number" min="1" step="1" inputmode="numeric" autocomplete="off">
         </div>
         <div id="bet-summary" class="bet-summary"></div>
         <div class="bet-actions">
@@ -82,6 +82,8 @@
       <canvas id="track"></canvas>
       <div id="countdown" class="countdown" hidden></div>
       <div id="toasts" class="toasts"></div>
+      <div id="breaking" class="breaking" hidden></div>
+      <div class="slowmo-tag">● SLOW-MO</div>
     </div>
     <div id="minimap" class="minimap"></div>
     <ol id="standings" class="standings"></ol>
@@ -109,6 +111,7 @@
   <script src="js/race.js"></script>
   <script src="js/odds.js"></script>
   <script src="js/render.js"></script>
+  <script src="js/anims.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

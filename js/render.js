@@ -18,7 +18,7 @@ class TrackRenderer {
     this.H = this.STANDS + this.RAIL * 2 + this.LANE * horses.length + this.INFIELD;
 
     this.startX = 150;
-    this.trackLen = 3600;
+    this.trackLen = 8000;
 
     this.buildCrowd();
     this.dirtPattern = this.ctx.createPattern(this.makeDirt(), 'repeat');
@@ -36,6 +36,9 @@ class TrackRenderer {
 
   reset() {
     this.camX = 0;
+    this.zoom = 1;
+    this.focusX = null;  // world-ish screen point the zoom centres on
+    this.focusY = null;
     this.time = 0;
     this.particles = [];
     this.fx = {};
@@ -58,30 +61,86 @@ class TrackRenderer {
   displayX(h, race) {
     const s = race.state[h.id];
     let x = this.worldX(s.position);
-    if (s.finished) x += 150 * (1 - Math.exp(-(race.time - s.finishTime) * 1.3));
+    if (s.finished && !(s.out && s.out.reason === 'dq')) x += 150 * (1 - Math.exp(-(race.time - s.finishTime) * 1.3));
+    else if (s.finished) x += 60 * (1 - Math.exp(-(race.time - s.finishTime) * 1.3));
     return x;
   }
 
-  draw(race, dt) {
+  // dt: real seconds since last frame; dtRace: race seconds (smaller in slow-mo).
+  // focus: { horseId, zoom } to zoom in on a horse, or null.
+  draw(race, dt, dtRace = dt, focus = null) {
     const ctx = this.ctx;
     this.time += dt;
+    if (this.focusX === null) { this.focusX = this.W / 2; this.focusY = this.H / 2; }
 
-    let lead = 0;
-    for (const h of this.horses) lead = Math.max(lead, this.displayX(h, race));
-    const target = Math.max(0, Math.min(lead - this.W * 0.62, this.finishX + 260 - this.W));
-    this.camX += (target - this.camX) * Math.min(1, dt * 4);
+    // Camera: follow the focused horse, otherwise the leader.
+    const fi = focus ? this.horses.findIndex((h) => h.id === focus.horseId) : -1;
+    let target;
+    if (fi >= 0) {
+      target = this.displayX(this.horses[fi], race) - 24 - this.W / 2;
+    } else {
+      let lead = 0;
+      for (const h of this.horses) {
+        const s = race.state[h.id];
+        if (!s.out || s.finished) lead = Math.max(lead, this.displayX(h, race));
+      }
+      target = lead - this.W * 0.62;
+    }
+    target = Math.max(0, Math.min(target, this.finishX + 260 - this.W));
+    this.camX += (target - this.camX) * Math.min(1, dt * (fi >= 0 ? 5 : 3));
+
+    // Zoom eases in and out; the view centre is kept inside the canvas.
+    this.zoom += ((focus ? focus.zoom : 1) - this.zoom) * Math.min(1, dt * 4);
+    if (Math.abs(this.zoom - 1) < 0.002) this.zoom = 1;
+    const fx = fi >= 0 ? this.displayX(this.horses[fi], race) - 24 - this.camX : this.W / 2;
+    const fy = fi >= 0 ? this.laneMid(fi) : this.H / 2;
+    this.focusX += (fx - this.focusX) * Math.min(1, dt * 6);
+    this.focusY += (fy - this.focusY) * Math.min(1, dt * 6);
+    const hw = this.W / (2 * this.zoom), hh = this.H / (2 * this.zoom);
+    const cx = Math.max(hw, Math.min(this.W - hw, this.focusX));
+    const cy = Math.max(hh, Math.min(this.H - hh, this.focusY));
 
     ctx.setTransform(this.pxScale, 0, 0, this.pxScale, 0, 0);
     ctx.clearRect(0, 0, this.W, this.H);
+    ctx.save();
+    if (race.time < race.shakeUntil) ctx.translate(Math.random() * 12 - 6, Math.random() * 8 - 4);
+    ctx.translate(this.W / 2, this.H / 2);
+    ctx.scale(this.zoom, this.zoom);
+    ctx.translate(-cx, -cy);
+
     this.drawStands();
     this.drawTrack();
     this.drawMarkers();
     this.drawGate(race);
     this.drawFinish();
-    this.updateParticles(race, dt);
+    this.drawDecals(race);
+    this.updateParticles(race, dtRace);
     this.drawParticles();
-    this.drawHorses(race, dt);
-    this.drawOffscreen(race);
+    this.drawHorses(race, dtRace);
+    this.drawAnims(race);
+    ctx.restore();
+
+    this.drawWeather(race);
+    if (this.zoom < 1.05) this.drawOffscreen(race);
+  }
+
+  drawDecals(race) {
+    for (const d of race.decals) {
+      const x = this.worldX(d.position) - this.camX - 30;
+      if (x < -30 || x > this.W + 30) continue;
+      emoji(this.ctx, d.emoji, x, this.laneMid(d.lane) + 13, 18);
+    }
+  }
+
+  drawAnims(race) {
+    for (const a of race.anims) {
+      const def = ANIMS[a.kind];
+      const t = race.time - a.time;
+      if (!def || t < 0 || t > def.dur) continue;
+      this.ctx.save();
+      def.draw(this.ctx, t, a, this, race);
+      this.ctx.restore();
+    }
   }
 
   // ---------- Scenery ----------
@@ -200,8 +259,8 @@ class TrackRenderer {
 
   drawMarkers() {
     const ctx = this.ctx;
-    const labels = { 0.25: '¾', 0.5: '½', 0.75: '¼' };
-    for (const q of [0.25, 0.5, 0.75]) {
+    for (let k = 1; k < 8; k++) {
+      const q = k / 8;
       const x = this.worldX(q) - this.camX;
       if (x < -40 || x > this.W + 40) continue;
       ctx.fillStyle = '#f4f1e8';
@@ -217,7 +276,7 @@ class TrackRenderer {
       ctx.font = `16px ${DISPLAY_FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(labels[q], x, this.STANDS - 36);
+      ctx.fillText(`${8 - k}F`, x, this.STANDS - 36);
     }
   }
 
@@ -282,7 +341,8 @@ class TrackRenderer {
       const s = race.state[h.id];
       const fx = this.fx[h.id];
       const coasting = s.finished ? Math.exp(-(race.time - s.finishTime) * 1.5) : 1;
-      fx.spawn += dt * s.velocity * 600 * coasting;
+      if (s.out && !s.finished) return;
+      fx.spawn += dt * (Math.abs(s.velocity) / RACE_PACE) * 600 * coasting;
       while (fx.spawn >= 1 && this.particles.length < 450) {
         fx.spawn -= 1;
         const life = 0.5 + Math.random() * 0.4;
@@ -323,88 +383,202 @@ class TrackRenderer {
     this.horses.forEach((h, i) => {
       const s = race.state[h.id];
       const fx = this.fx[h.id];
+      const knocked = s.out && !s.finished;   // DNF / scratched (DQ'd horses did finish)
+      const poseMod = s.mods.find((m) => m.pose);
+      const pose = s.out ? s.out.pose : poseMod?.pose || null;
       const x = this.displayX(h, race) - this.camX; // nose
       const y = this.laneMid(i);
+      if (pose === 'gone') {
+        if (x > -90 && x < this.W + 90) this.labelPill(x - 60, y, s.out.label, '#b3241d', '#fff');
+        return;
+      }
       const coasting = s.finished ? Math.exp(-(race.time - s.finishTime) * 1.5) : 1;
-      const gait = Math.min(1, s.velocity * 14) * coasting;
-      const boosted = s.mods.some((m) => m.speedMul > 1);
-      const slowed = s.mods.some((m) => m.speedMul < 1);
+      const gait = knocked ? 0 : Math.min(1, (Math.abs(s.velocity) / RACE_PACE) * 14) * coasting;
+      const boosted = s.mods.some((m) => m.speedMul > 1.2);
 
       fx.phase += dt * (2 + gait * 16);
-      if (x < -70 || x > this.W + 70) return;
+      if (x < -90 || x > this.W + 90) return;
 
-      const bob = -Math.abs(Math.sin(fx.phase)) * (1 + 5 * gait);
-      const tilt = slowed ? Math.sin(this.time * 22) * 0.25 : Math.sin(fx.phase * 2) * 0.05 * gait;
-      const cx = x - 24;
+      // Pose → transform
+      let bob = -Math.abs(Math.sin(fx.phase)) * (1 + 5 * gait);
+      let rot = Math.sin(fx.phase * 2) * 0.05 * gait;
+      let dx = 0, size = 1, face = -1, alpha = 1, shadow = true;
+      const since = (t) => race.time - t;
+      switch (pose) {
+        case 'wobble': rot = Math.sin(this.time * 8) * 0.3; break;
+        case 'sleep': rot = 0.18; bob = 0; break;
+        case 'tiltup': rot = -0.35; break;
+        case 'flip': face = 1; break;
+        case 'shake': dx = Math.random() * 6 - 3; break;
+        case 'float': bob = -Math.min(45, since(poseMod.start) * 40) + Math.sin(this.time * 4) * 3; shadow = false; break;
+        case 'tiny': size = 0.5; break;
+        case 'giant': size = 1.8; break;
+        case 'spin': rot = this.time * 14; break;
+        case 'fallen': rot = Math.PI / 2; bob = 4; break;
+        case 'bounce': bob = -Math.abs(Math.sin(this.time * 6)) * 22; break;
+        case 'stand': bob = 0; rot = 0; break;
+        case 'carried':
+          bob = -since(s.out.time) * 70;
+          alpha = Math.max(0, 1 - since(s.out.time) / 2.5);
+          shadow = false;
+          break;
+      }
+      if (knocked && pose !== 'carried') alpha = 0.65;
+      if (alpha <= 0) return;
+      const cx = x - 24 + dx;
 
-      // Shadow
-      ctx.fillStyle = 'rgba(0,0,0,0.28)';
-      ctx.beginPath();
-      ctx.ellipse(cx, y + 17, 20 - bob, 4, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.save();
+      ctx.globalAlpha = alpha;
 
-      // Speed lines when boosted
+      if (shadow) {
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.beginPath();
+        ctx.ellipse(cx, y + 17, Math.max(6, (20 + bob) * size), 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // UFO tractor beam
+      if (pose === 'float') {
+        ctx.fillStyle = 'rgba(140,255,170,0.25)';
+        ctx.beginPath();
+        ctx.moveTo(cx - 8, y - 70);
+        ctx.lineTo(cx + 8, y - 70);
+        ctx.lineTo(cx + 30, y + 20);
+        ctx.lineTo(cx - 30, y + 20);
+        ctx.fill();
+      }
+
+      if (pose === 'float') {
+        const descend = Math.max(0, 1 - since(poseMod.start) * 4) * 140;
+        emoji(ctx, '🛸', cx, y - 76 - descend + Math.sin(this.time * 5) * 3, 46);
+      }
+      if (pose === 'tiltup') {
+        const flick = 1 + Math.sin(this.time * 40) * 0.15;
+        emoji(ctx, '🔥', cx - 36, y + 8 + bob, 26 * flick, { rot: -Math.PI / 2 - 0.35 });
+      }
+
       if (boosted) {
         ctx.strokeStyle = 'rgba(255,240,200,0.85)';
         ctx.lineWidth = 2;
         for (let k = -1; k <= 1; k++) {
           const off = (this.time * 300 + k * 40) % 30;
           ctx.beginPath();
-          ctx.moveTo(cx - 30 - off, y + k * 9);
-          ctx.lineTo(cx - 62 - off, y + k * 9);
+          ctx.moveTo(cx - 30 * size - off, y + k * 9);
+          ctx.lineTo(cx - 62 * size - off, y + k * 9);
           ctx.stroke();
         }
       }
 
-      // The horse (emoji faces left, so mirror it)
+      // Horse + number cloth, transformed together
       ctx.save();
       ctx.translate(cx, y + bob);
-      ctx.rotate(tilt);
-      ctx.scale(-1, 1);
+      ctx.rotate(rot);
+      ctx.scale(size, size);
+      ctx.save();
+      ctx.scale(face, 1);
       if (boosted) { ctx.shadowColor = '#ff9d00'; ctx.shadowBlur = 18; }
+      if (knocked) ctx.filter = 'grayscale(0.7)';
       ctx.font = `42px ${EMOJI_FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('🏇', 0, 2);
+      ctx.fillText(s.sprite || '🏇', 0, 2);
       ctx.restore();
-
-      // Number cloth
       ctx.fillStyle = h.color;
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(cx - 20, y - 12 + bob, 9, 0, Math.PI * 2);
+      ctx.arc(face * 20, -12, 9, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#fff';
       ctx.font = `12px ${DISPLAY_FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(i + 1, cx - 20, y - 11 + bob);
+      ctx.fillText(i + 1, face * 20, -11);
+      ctx.restore();
 
-      if (slowed) {
-        ctx.font = `18px ${EMOJI_FONT}`;
-        ctx.fillText('💫', cx + 4, y - 24 + bob);
+      if (pose === 'carried') {
+        ctx.font = `40px ${EMOJI_FONT}`;
+        ctx.textAlign = 'center';
+        ctx.fillText('🦅', cx, y + bob - 34);
       }
 
-      // Finishing place
+      // Status badge above the horse
+      const badge = s.out ? s.out.badge : s.mods.find((m) => m.badge)?.badge;
+      if (badge && pose !== 'carried') {
+        ctx.font = `20px ${EMOJI_FONT}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(badge, cx + 6, y + bob - 28 * Math.max(1, size * 0.9) + Math.sin(this.time * 5) * 2);
+      }
+      ctx.restore();
+
+      // Labels: finishing place or knock-out reason
       const place = race.finishOrder.indexOf(h);
-      if (place >= 0) {
+      if (s.out && pose !== 'carried') {
+        this.labelPill(x + 4, y, s.out.label, '#b3241d', '#fff');
+      } else if (place >= 0) {
         const label = ['1st', '2nd', '3rd'][place] || `${place + 1}th`;
-        ctx.fillStyle = place === 0 ? '#ffc83d' : 'rgba(15,20,25,0.85)';
-        roundRect(ctx, x + 4, y - 11, 38, 22, 6);
-        ctx.fill();
-        ctx.fillStyle = place === 0 ? '#3a2500' : '#fff';
-        ctx.font = `14px ${DISPLAY_FONT}`;
-        ctx.fillText(label, x + 23, y + 1);
+        this.labelPill(x + 4, y, label, place === 0 ? '#ffc83d' : 'rgba(15,20,25,0.85)', place === 0 ? '#3a2500' : '#fff');
       }
     });
+  }
+
+  labelPill(x, y, text, bg, fg) {
+    const ctx = this.ctx;
+    ctx.font = `14px ${DISPLAY_FONT}`;
+    const w = ctx.measureText(text).width + 14;
+    ctx.fillStyle = bg;
+    roundRect(ctx, x, y - 11, w, 22, 6);
+    ctx.fill();
+    ctx.fillStyle = fg;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x + w / 2, y + 1);
+  }
+
+  // Track-wide effects: rain, blackout, lightning flash.
+  drawWeather(race) {
+    const ctx = this.ctx;
+    for (const w of race.weather) {
+      if (race.time > w.until) continue;
+      const t = race.time - w.start;
+      const left = w.until - race.time;
+      const fade = Math.min(1, t * 3, left * 3);
+      if (w.type === 'rain') {
+        ctx.fillStyle = `rgba(30,45,80,${0.3 * fade})`;
+        ctx.fillRect(0, 0, this.W, this.H);
+        ctx.strokeStyle = `rgba(200,220,255,${0.55 * fade})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let k = 0; k < 160; k++) {
+          const rx = ((k * 97.3 + this.time * 260) % (this.W + 60)) - 30;
+          const ry = (k * 53.7 + this.time * 900) % this.H;
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx - 6, ry + 16);
+        }
+        ctx.stroke();
+      } else if (w.type === 'dark') {
+        ctx.fillStyle = `rgba(0,0,8,${0.9 * fade})`;
+        ctx.fillRect(0, 0, this.W, this.H);
+        if (Math.floor(this.time * 2.5) % 4 !== 0) {
+          this.horses.forEach((h, i) => {
+            if (!race.isRunning(h)) return;
+            emoji(ctx, '👀', this.displayX(h, race) - this.camX - 14, this.laneMid(i) - 6, 16, { alpha: fade });
+          });
+        }
+      } else if (w.type === 'flash') {
+        ctx.fillStyle = `rgba(255,255,255,${0.85 * (left / (w.until - w.start))})`;
+        ctx.fillRect(0, 0, this.W, this.H);
+      }
+    }
   }
 
   // Arrows at the left edge for horses that dropped off screen.
   drawOffscreen(race) {
     const ctx = this.ctx;
     this.horses.forEach((h, i) => {
+      if (race.state[h.id].out) return;
       const x = this.displayX(h, race) - this.camX;
       if (x > 20) return;
       const y = this.laneMid(i);
