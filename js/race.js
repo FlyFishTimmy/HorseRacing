@@ -215,9 +215,17 @@ class Race {
     });
   }
 
-  // Lucky horses attract good events, unlucky ones attract bad events.
+  // Bad events hit the front of the field and good ones the back, which keeps
+  // races close. Lucky horses also attract good events, unlucky ones bad events.
   pickHorse(ev) {
-    const weight = (h) => (ev.luck === 'good' ? h.luck : ev.luck === 'bad' ? 11 - h.luck : 1);
+    const pos = this.active().map((h) => this.state[h.id].position);
+    const lo = Math.min(...pos), spread = Math.max(...pos) - lo;
+    const ahead = (h) => (spread > 0.005 ? Math.max(0, Math.min(1, (this.state[h.id].position - lo) / spread)) : 0.5);
+    const weight = (h) => {
+      if (ev.luck === 'good') return h.luck * (1 + CHAOS.catchup * (1 - ahead(h)) ** 2);
+      if (ev.luck === 'bad') return (11 - h.luck) * (1 + CHAOS.catchup * ahead(h) ** 2);
+      return 1;
+    };
     return weightedPick(this.candidates(ev), weight, this.rng);
   }
 

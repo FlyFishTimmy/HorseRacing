@@ -7,6 +7,10 @@ const CHAOS = {
   perSecond: 0.3,    // chance per second of an event, once the gap below has passed
   minGap: 3,         // race-seconds between events, so each one gets its moment
   preraceMax: 2,     // most paddock events before a single race
+  catchup: 6,        // how hard 'bad' events aim at the leaders and 'good' ones at the
+                     // stragglers: the front runner is (1 + catchup) times as likely to be hit
+                     // by a bad event as the horse in last, mid-pack about 1 + catchup/4.
+                     // 0 turns it off.
 };
 //
 // Event fields
@@ -16,7 +20,9 @@ const CHAOS = {
 //   chance    prerace only: probability the event happens before a race
 //   weight    race only: how likely it is to be the one picked (default 1)
 //   target    'horse' (default) or 'global' (whole track; apply gets h = null)
-//   luck      'good' / 'bad': lucky horses attract good events, unlucky ones bad
+//   luck      'good' / 'bad': whether the event helps or hurts the horse. Bad events aim
+//             at the front of the field and good ones at the back (CHAOS.catchup);
+//             lucky horses also attract good events, unlucky ones bad
 //   once      at most once per race
 //   eliminates  can knock the horse out (only fires while >4 horses can finish)
 //   big       full "BREAKING" banner plus a longer, slower slow-mo zoom
@@ -160,7 +166,7 @@ const RACE_EVENTS = [
     drink: sip(3),
   },
   {
-    id: 'sniper', icon: '🔫', weight: 1.5, once: true, eliminates: true, big: true,
+    id: 'sniper', icon: '🔫', luck: 'bad', weight: 1.5, once: true, eliminates: true, big: true,
     when: (h, s) => s.position > 0.3,
     apply: (h, s, race) => {
       race.fx('sniper', h);
@@ -176,7 +182,7 @@ const RACE_EVENTS = [
     drink: [sip(3), sip(1, 'everyone')],
   },
   {
-    id: 'eagle', icon: '🦅', weight: 1, once: true, eliminates: true, big: true,
+    id: 'eagle', icon: '🦅', luck: 'bad', weight: 1, once: true, eliminates: true, big: true,
     when: (h, s) => s.position > 0.2,
     apply: (h, s, race) => {
       race.fx('swoop', h);
@@ -189,7 +195,7 @@ const RACE_EVENTS = [
     drink: sip(3),
   },
   {
-    id: 'heartbreak', icon: '💔', weight: 1, eliminates: true,
+    id: 'heartbreak', icon: '💔', luck: 'bad', weight: 1, eliminates: true,
     when: (h, s) => s.position > 0.4,
     apply: (h, s, race) => {
       comic(race, h, 'SOB!', '#8fc7ff');
@@ -200,7 +206,7 @@ const RACE_EVENTS = [
     drink: sip(3),
   },
   {
-    id: 'throwjockey', icon: '🤸', weight: 2, eliminates: true,
+    id: 'throwjockey', icon: '🤸', luck: 'bad', weight: 2, eliminates: true,
     when: (h, s) => !s.sprite,
     apply: (h, s, race) => {
       comic(race, h, 'YEET!', '#ff9d00');
@@ -228,7 +234,7 @@ const RACE_EVENTS = [
   },
 
   {
-    id: 'meteor', icon: '☄️', weight: 1, once: true, eliminates: true, big: true,
+    id: 'meteor', icon: '☄️', luck: 'bad', weight: 1, once: true, eliminates: true, big: true,
     cine: { zoom: 1.6, ms: 7500 },
     when: (h, s) => s.position > 0.2,
     apply: (h, s, race) => {
@@ -245,7 +251,7 @@ const RACE_EVENTS = [
     drink: [sip(3), sip(1, 'everyone')],
   },
   {
-    id: 'piano', icon: '🎹', weight: 1, once: true, eliminates: true, big: true,
+    id: 'piano', icon: '🎹', luck: 'bad', weight: 1, once: true, eliminates: true, big: true,
     cine: { zoom: 2, ms: 7000 },
     when: (h, s) => s.position > 0.15,
     apply: (h, s, race) => {
@@ -261,7 +267,7 @@ const RACE_EVENTS = [
     drink: sip(3),
   },
   {
-    id: 'tornado', icon: '🌪️', weight: 1, once: true, eliminates: true, big: true,
+    id: 'tornado', icon: '🌪️', luck: 'bad', weight: 1, once: true, eliminates: true, big: true,
     cine: { zoom: 1.5, ms: 8000 },
     when: (h, s) => s.position > 0.2,
     apply: (h, s, race) => {
@@ -276,7 +282,7 @@ const RACE_EVENTS = [
     drink: [sip(3), sip(1, 'random')],
   },
   {
-    id: 'lasso', icon: '🤠', weight: 1.2, once: true, eliminates: true, big: true,
+    id: 'lasso', icon: '🤠', luck: 'bad', weight: 1.2, once: true, eliminates: true, big: true,
     cine: { zoom: 1.7, ms: 7500 },
     when: (h, s) => s.position > 0.15,
     apply: (h, s, race) => {
@@ -290,7 +296,7 @@ const RACE_EVENTS = [
     drink: sip(2),
   },
   {
-    id: 'dragon', icon: '🐉', weight: 1, once: true, eliminates: true, big: true,
+    id: 'dragon', icon: '🐉', luck: 'bad', weight: 1, once: true, eliminates: true, big: true,
     cine: { zoom: 1.6, ms: 8500 },
     when: (h, s) => s.position > 0.25,
     apply: (h, s, race) => {
@@ -306,7 +312,7 @@ const RACE_EVENTS = [
     drink: [sip(3), hand(1, 'nonbackers')],
   },
   {
-    id: 'kraken', icon: '🐙', weight: 1, once: true, eliminates: true, big: true,
+    id: 'kraken', icon: '🐙', luck: 'bad', weight: 1, once: true, eliminates: true, big: true,
     cine: { zoom: 1.9, ms: 8000 },
     when: (h, s) => s.position > 0.2,
     apply: (h, s, race) => {
@@ -322,7 +328,7 @@ const RACE_EVENTS = [
     drink: [sip(3), sip(1, 'random')],
   },
   {
-    id: 'balloons', icon: '🎈', weight: 1.2, once: true, eliminates: true, big: true,
+    id: 'balloons', icon: '🎈', luck: 'bad', weight: 1.2, once: true, eliminates: true, big: true,
     cine: { zoom: 1.6, scale: 0.3, ms: 7500 },
     apply: (h, s, race) => {
       race.fx('inflate', h);
@@ -335,7 +341,7 @@ const RACE_EVENTS = [
     drink: sip(2),
   },
   {
-    id: 'arrest', icon: '🚓', weight: 1.2, once: true, eliminates: true, big: true,
+    id: 'arrest', icon: '🚓', luck: 'bad', weight: 1.2, once: true, eliminates: true, big: true,
     apply: (h, s, race) => {
       const crimes = ['tax fraud', 'smuggling carrots', 'an unpaid bar tab', 'impersonating a zebra', 'illegal betting'];
       const crime = crimes[Math.floor(race.rng() * crimes.length)];
@@ -350,7 +356,7 @@ const RACE_EVENTS = [
     drink: sip(2),
   },
   {
-    id: 'strike', icon: '🪧', weight: 1, once: true, eliminates: true,
+    id: 'strike', icon: '🪧', luck: 'bad', weight: 1, once: true, eliminates: true,
     when: (h, s) => s.position > 0.3,
     apply: (h, s, race) => {
       comic(race, h, 'UNION!', '#ff5a4e');
@@ -384,7 +390,7 @@ const RACE_EVENTS = [
     drink: sip(2),
   },
   {
-    id: 'nap', icon: '😴', weight: 3,
+    id: 'nap', icon: '😴', luck: 'bad', weight: 3,
     apply: (h, s, race) => {
       freeze(race, h, 3, '💤', 'sleep');
       race.fx('rising', h, { emoji: '💤' });
@@ -393,7 +399,7 @@ const RACE_EVENTS = [
     drink: sip(1),
   },
   {
-    id: 'snack', icon: '🌿', weight: 4,
+    id: 'snack', icon: '🌿', luck: 'bad', weight: 4,
     apply: (h, s, race) => {
       comic(race, h, 'MUNCH!', '#3ddc84');
       race.fx('rising', h, { emoji: '🌿' });
@@ -413,7 +419,7 @@ const RACE_EVENTS = [
     drink: sip(2),
   },
   {
-    id: 'ghost', icon: '👻', weight: 3,
+    id: 'ghost', icon: '👻', luck: 'bad', weight: 3,
     apply: (h, s, race) => {
       race.fx('flyby', h, { emoji: '👻' });
       comic(race, h, 'BOO!', '#e8e8ff');
@@ -433,7 +439,7 @@ const RACE_EVENTS = [
     drink: sip(1),
   },
   {
-    id: 'tackle', icon: '🏃', weight: 2,
+    id: 'tackle', icon: '🏃', luck: 'bad', weight: 2,
     apply: (h, s, race) => {
       race.fx('projectile', h, { emoji: '🏃' });
       comic(race, h, 'POW!', '#ff5a4e');
@@ -443,7 +449,7 @@ const RACE_EVENTS = [
     drink: [sip(1), sip(1, 'random')],
   },
   {
-    id: 'dance', icon: '💃', weight: 2,
+    id: 'dance', icon: '💃', luck: 'bad', weight: 2,
     apply: (h, s, race) => {
       race.fx('disco', h);
       freeze(race, h, 2.5, '💃', 'bounce');
@@ -452,7 +458,7 @@ const RACE_EVENTS = [
     drink: [sip(1), hand(1)],
   },
   {
-    id: 'poop', icon: '💩', weight: 3,
+    id: 'poop', icon: '💩', luck: 'bad', weight: 3,
     apply: (h, s, race) => {
       race.decal(h, '💩');
       comic(race, h, 'PLOP!', '#b07a4a');
@@ -462,7 +468,7 @@ const RACE_EVENTS = [
     drink: sip(1),
   },
   {
-    id: 'phonecall', icon: '📱', weight: 2,
+    id: 'phonecall', icon: '📱', luck: 'bad', weight: 2,
     apply: (h, s, race) => {
       comic(race, h, 'RING RING!', '#3ddc84');
       race.fx('orbit', h, { emoji: '🎵' });
@@ -472,7 +478,7 @@ const RACE_EVENTS = [
     drink: sip(2),
   },
   {
-    id: 'selfie', icon: '🤳', weight: 2,
+    id: 'selfie', icon: '🤳', luck: 'bad', weight: 2,
     apply: (h, s, race) => {
       race.fx('camflash', h);
       comic(race, h, 'CLICK!', '#ffffff');
@@ -482,7 +488,7 @@ const RACE_EVENTS = [
     drink: [sip(1), sip(1, 'random')],
   },
   {
-    id: 'beertent', icon: '🍺', weight: 3,
+    id: 'beertent', icon: '🍺', luck: 'bad', weight: 3,
     apply: (h, s, race) => {
       race.fx('projectile', h, { emoji: '🍺' });
       comic(race, h, 'HIC!', '#ffc83d');
@@ -492,7 +498,7 @@ const RACE_EVENTS = [
     drink: sip(3),
   },
   {
-    id: 'proposal', icon: '💍', weight: 2,
+    id: 'proposal', icon: '💍', luck: 'bad', weight: 2,
     apply: (h, s, race) => {
       race.pop(h, '💍');
       race.fx('rising', h, { emoji: '❤️' });
@@ -511,7 +517,7 @@ const RACE_EVENTS = [
     drink: sip(1),
   },
   {
-    id: 'bribe', icon: '💰', weight: 2,
+    id: 'bribe', icon: '💰', luck: 'bad', weight: 2,
     apply: (h, s, race) => {
       race.fx('rising', h, { emoji: '💵' });
       comic(race, h, 'KA-CHING!', '#3ddc84');
@@ -521,7 +527,7 @@ const RACE_EVENTS = [
     drink: sip(2),
   },
   {
-    id: 'shrink', icon: '🧪', weight: 2,
+    id: 'shrink', icon: '🧪', luck: 'bad', weight: 2,
     apply: (h, s, race) => {
       race.fx('vortex', h);
       comic(race, h, 'SHRINK!', '#c38bff');
@@ -531,7 +537,7 @@ const RACE_EVENTS = [
     drink: sip(1),
   },
   {
-    id: 'crush', icon: '😍', weight: 2,
+    id: 'crush', icon: '😍', luck: 'bad', weight: 2,
     when: (h, s, race) => !!race.randomOther(h, (o, os) => os.position < s.position - 0.03),
     apply: (h, s, race) => {
       const o = race.randomOther(h, (o2, os) => os.position < s.position - 0.03);
@@ -571,7 +577,7 @@ const RACE_EVENTS = [
     drink: sip(1, 'everyone'),
   },
   {
-    id: 'lightning', icon: '⚡', weight: 2,
+    id: 'lightning', icon: '⚡', luck: 'good', weight: 2,
     apply: (h, s, race) => {
       race.fx('bolt', h);
       comic(race, h, 'ZAP!', '#ffe14d');
@@ -604,7 +610,7 @@ const RACE_EVENTS = [
     drink: hand(2),
   },
   {
-    id: 'bee', icon: '🐝', weight: 4,
+    id: 'bee', icon: '🐝', luck: 'good', weight: 4,
     apply: (h, s, race) => {
       race.fx('orbit', h, { emoji: '🐝' });
       comic(race, h, 'BZZZ!', '#ffe14d');
@@ -633,7 +639,7 @@ const RACE_EVENTS = [
     drink: hand(1),
   },
   {
-    id: 'sneeze', icon: '🤧', weight: 3,
+    id: 'sneeze', icon: '🤧', luck: 'good', weight: 3,
     apply: (h, s, race) => {
       s.position = clampPos(s.position + 0.03);
       race.pop(h, '💨');
@@ -673,7 +679,7 @@ const RACE_EVENTS = [
     },
   },
   {
-    id: 'hitchhike', icon: '🛞', weight: 1.5,
+    id: 'hitchhike', icon: '🛞', luck: 'good', weight: 1.5,
     when: (h, s, race) => !!race.randomOther(h, (o, os) => os.position > s.position + 0.05),
     apply: (h, s, race) => {
       const o = race.randomOther(h, (o2, os) => os.position > s.position + 0.05);
@@ -732,7 +738,7 @@ const RACE_EVENTS = [
     drink: hand(2),
   },
   {
-    id: 'clones', icon: '🧬', weight: 1.5,
+    id: 'clones', icon: '🧬', luck: 'good', weight: 1.5,
     apply: (h, s, race) => {
       race.fx('clones', h);
       race.pop(h, '💨');
@@ -755,7 +761,7 @@ const RACE_EVENTS = [
     drink: [hand(2), sip(1, 'nonbackers')],
   },
   {
-    id: 'bowling', icon: '🎳', weight: 1.5,
+    id: 'bowling', icon: '🎳', luck: 'good', weight: 1.5,
     when: (h, s, race) => !!race.randomOther(h, (o, os) => Math.abs(os.position - s.position) < 0.03),
     apply: (h, s, race) => {
       const pins = race.active()
@@ -808,7 +814,7 @@ const RACE_EVENTS = [
   },
   {
     // The horse gambles 3 sips: the reels play out, then the result is announced.
-    id: 'slots', icon: '🎰', weight: 2, once: true,
+    id: 'slots', icon: '🎰', luck: 'bad', weight: 2, once: true,
     cine: { zoom: 1.3, scale: 0.3, ms: 7500 },
     apply: (h, s, race) => {
       const result = spinSlots(race.rng);
