@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Derby Drinks</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- ============ LOBBY ============ -->
+  <section id="screen-lobby" class="screen lobby">
+    <div class="logo">
+      <span class="logo-horse">🏇</span>
+      <h1>Derby<br>Drinks</h1>
+      <p class="tagline">Bet sips · Watch 'em run · Drink accordingly</p>
+    </div>
+    <div class="panel lobby-panel">
+      <h2>Who's playing?</h2>
+      <form id="add-player">
+        <input id="player-name" placeholder="Enter a name…" maxlength="16" autocomplete="off">
+        <button class="btn">Add</button>
+      </form>
+      <ul id="lobby-players" class="chips"></ul>
+      <button id="to-betting" class="btn btn-big btn-gold" disabled>Place your bets ▶</button>
+    </div>
+    <div id="lobby-scores" class="panel lobby-panel" hidden></div>
+  </section>
+
+  <!-- ============ BETTING ============ -->
+  <section id="screen-betting" class="screen betting" hidden>
+    <header class="screen-head">
+      <button id="bet-back" class="btn btn-ghost">◀ Lobby</button>
+      <h1>Race <span id="bet-race-no"></span> · Place your bets</h1>
+    </header>
+
+    <div id="bettors" class="bettors"></div>
+
+    <div class="panel bet-console">
+      <div id="bet-panel" class="bet-panel">
+        <div class="bettor-up">
+          <span class="label">Now betting</span>
+          <span id="bettor-name" class="big-name"></span>
+        </div>
+        <div class="stake-picker">
+          <span class="label">Stake (sips)</span>
+          <div id="stakes" class="stakes"></div>
+        </div>
+        <div id="bet-summary" class="bet-summary"></div>
+        <div class="bet-actions">
+          <button id="random-pick" class="btn">🎲 Random</button>
+          <button id="lock-bet" class="btn btn-gold" disabled>Lock it in ✓</button>
+        </div>
+      </div>
+      <div id="bets-done" class="bets-done" hidden>
+        <span class="big-name">All bets are in!</span>
+        <span class="label">Tap a player above to change their bet</span>
+      </div>
+      <button id="start-race" class="btn btn-big btn-red" disabled>🏁 Start the race</button>
+    </div>
+
+    <div id="field" class="field"></div>
+
+    <details class="panel rules">
+      <summary>House rules</summary>
+      <ul id="rules-list"></ul>
+    </details>
+  </section>
+
+  <!-- ============ RACE ============ -->
+  <section id="screen-race" class="screen race" hidden>
+    <header class="hud">
+      <span class="live">● LIVE</span>
+      <span class="hud-title">Race <span id="race-no"></span></span>
+      <span id="ticker" class="ticker"></span>
+      <span id="clock" class="clock">0.0</span>
+    </header>
+    <div class="track-frame">
+      <canvas id="track"></canvas>
+      <div id="countdown" class="countdown" hidden></div>
+      <div id="toasts" class="toasts"></div>
+    </div>
+    <div id="minimap" class="minimap"></div>
+    <ol id="standings" class="standings"></ol>
+  </section>
+
+  <!-- ============ RESULTS ============ -->
+  <section id="screen-results" class="screen results" hidden>
+    <h1 class="results-title">🏁 Race <span id="res-race-no"></span> results</h1>
+    <div id="podium" class="podium"></div>
+    <h2 class="section-title">Pay up!</h2>
+    <div id="payouts" class="payouts"></div>
+    <div class="results-lower">
+      <div class="panel"><h3>Full order</h3><ol id="full-order" class="full-order"></ol></div>
+      <div class="panel"><h3>Session tally</h3><div id="tally"></div></div>
+    </div>
+    <div class="results-actions">
+      <button id="to-lobby" class="btn btn-ghost">Lobby</button>
+      <button id="next-race" class="btn btn-big btn-gold">Next race ▶</button>
+    </div>
+  </section>
+
+  <script src="js/horses.js"></script>
+  <script src="js/events.js"></script>
+  <script src="js/rules.js"></script>
+  <script src="js/race.js"></script>
+  <script src="js/odds.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
