@@ -63,7 +63,14 @@ class TrackRenderer {
   // Where a horse's nose is in world space (finished horses coast past the line).
   displayX(h, race) {
     const s = race.state[h.id];
-    let x = this.worldX(s.position);
+    const w = s.warp;
+    let pos = s.position;
+    if (w && race.time < w.start + w.dur) {
+      const p = clamp01((race.time - w.start) / w.dur);
+      const q = w.style === 'wormhole' ? clamp01((p - 0.35) / 0.3) : p;
+      pos = lerp(w.from, w.to, q * q * (3 - 2 * q));
+    }
+    let x = this.worldX(pos);
     if (s.finished && !(s.out && s.out.reason === 'dq')) x += 150 * (1 - Math.exp(-(race.time - s.finishTime) * 1.3));
     else if (s.finished) x += 60 * (1 - Math.exp(-(race.time - s.finishTime) * 1.3));
     return x;
@@ -389,7 +396,8 @@ class TrackRenderer {
       const fx = this.fx[h.id];
       const knocked = s.out && !s.finished;   // DNF / scratched (DQ'd horses did finish)
       const poseMod = s.mods.findLast((m) => m.pose);
-      const pose = s.out ? s.out.pose : poseMod?.pose || null;
+      const warping = !s.out && s.warp && race.time < s.warp.start + s.warp.dur;
+      const pose = s.out ? s.out.pose : warping ? 'warp' : poseMod?.pose || null;
       const x = this.displayX(h, race) - this.camX; // nose
       const y = this.laneMid(i);
       if (pose === 'hidden') return;
@@ -472,6 +480,25 @@ class TrackRenderer {
         }
         case 'ball': size = 0.6; bob = 6; rot = since(poseMod.start) * 25; break;
         case 'frozen': bob = 0; rot = 0; gray = true; break;
+        case 'webbed': bob = 0; rot = Math.sin(this.time * 12) * 0.05; break;
+        case 'warp': {
+          const w = s.warp, p = clamp01((race.time - w.start) / w.dur), fwd = w.to >= w.from ? 1 : -1;
+          if (w.style === 'wormhole') {
+            size = p < 0.35 ? 1 - p / 0.35 : p > 0.65 ? (p - 0.65) / 0.35 : 0;
+            rot = (1 - size) * 9 * fwd;
+            alpha = size > 0.03 ? 1 : 0;
+            shadow = size > 0.4;
+          } else if (w.style === 'slide') {
+            rot = -0.18 * fwd;
+            bob = 0;
+            dx = Math.random() * 2 - 1;
+          } else {
+            const dist = Math.abs(w.to - w.from) * this.trackLen;
+            bob = -Math.sin(p * Math.PI) * Math.min(130, 40 + dist * 0.12);
+            rot = p * Math.PI * 2 * fwd;
+          }
+          break;
+        }
       }
       if (knocked && !EXIT_POSES.has(pose)) alpha = 0.65;
       if (alpha <= 0) {
@@ -573,6 +600,7 @@ class TrackRenderer {
       ctx.restore();
 
       if (pose === 'balloon') drawBalloons(ctx, cx, y + bob - 16, 1, this.time);
+      if (pose === 'webbed') drawWeb(ctx, cx, y - 4, 36);
 
       if (pose === 'carried') {
         ctx.font = `40px ${EMOJI_FONT}`;

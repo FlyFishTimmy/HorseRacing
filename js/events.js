@@ -7,6 +7,8 @@ const CHAOS = {
   perSecond: 0.3,    // chance per second of an event, once the gap below has passed
   minGap: 3,         // race-seconds between events, so each one gets its moment
   preraceMax: 2,     // most paddock events before a single race
+  repeat: 0.3,       // each time an event fires, its chance of firing again in the
+                     // same race is multiplied by this (0.3 → 30%, then 9%…). 'once' events never repeat.
   catchup: 6,        // how hard 'bad' events aim at the leaders and 'good' ones at the
                      // stragglers: the front runner is (1 + catchup) times as likely to be hit
                      // by a bad event as the horse in last, mid-pack about 1 + catchup/4.
@@ -45,12 +47,17 @@ const CHAOS = {
 //   race.fx(kind, h, opts)  animation, see ANIMS in js/anims.js:
 //        comic {text, color}  pop {emoji}  rising {emoji}  orbit {emoji}
 //        projectile {emoji}  arc {emoji, other?}
-//        flyby {emoji}  bolt  vortex  disco  lead {emoji}  camflash  drivein {emoji}
+//        flyby {emoji}  bolt  vortex  portal {pos, lane, delay, life}  disco  lead {emoji}  camflash  drivein {emoji}
 //        sniper  swoop  meteor  piano  tornado  lasso  dragon  tentacle  inflate  siren
 //        cannon {pos, lane}  bullets  rainbow  clones  timestop  drone  paw  slots {result}
 //        global: streaker fireworks quake flock wind moon jumbotron {icon, text} stampede
+//   race.warp(h, toPos, { dur, style: 'arc'|'slide'|'wormhole', onLand })  move a horse
+//        to a new spot and show the trip (never set s.position directly for big jumps)
 //   race.decal(h, emoji)  leave something on the track
 //   race.addWeather('rain'|'dark'|'flash'|'matrix'|'timestop', secs)  race.shake(secs)
+//   race.choose(h, { count, icon, prompt, verb, apply(targets) })  the horse's backers pick
+//        `count` other horses (the race pauses meanwhile); apply returns { text, drink, cine }
+//        and drinks can go to who: 'targets' (backers of the picked horses)
 //   race.announce(h, { icon, text, drink, big, cine })  follow-up news, e.g. a delayed result
 //   race.randomOther(h, filter?)  race.active()  race.rng()  race.time
 //   s.position (0..1), s.sprite (emoji override), s.dqOnFinish = 'reason'
@@ -63,6 +70,9 @@ const hand = (sips, who = 'backers') => ({ who, kind: 'give', sips });
 const clampPos = (p) => Math.max(0, Math.min(0.97, p));
 const freeze = (race, h, dur, badge, pose = null, onEnd = null) => race.addMod(h, { mul: 0, dur, badge, pose, onEnd });
 const comic = (race, h, text, color) => race.fx('comic', h, { text, color });
+const names = (hs) => (hs.length < 2 ? hs.map((x) => x.name).join('') : `${hs.slice(0, -1).map((x) => x.name).join(', ')} and ${hs[hs.length - 1].name}`);
+const after = (race, h, dur, fn) => race.addMod(h, { mul: 1, dur, onEnd: fn });   // run fn later
+const WIDE = { horseId: null, zoom: 1, scale: 0.35, ms: 4500 };                  // wide slow-mo shot
 
 // Slot machine for the 'slots' event: 5 reels x 3 rows, each row pays a
 // left-to-right run of 3, 4 or 5 matching symbols. Rolled when the event fires,
@@ -222,9 +232,9 @@ const RACE_EVENTS = [
     id: 'shortcut', icon: '🕳️', weight: 2, luck: 'good', eliminates: true,
     when: (h, s) => s.position < 0.7 && !s.dqOnFinish,
     apply: (h, s, race) => {
-      s.position = clampPos(s.position + 0.08);
       race.pop(h, '💨');
       comic(race, h, 'SHORTCUT!', '#3ddc84');
+      race.warp(h, s.position + 0.08, { dur: 0.7, style: 'slide' });
       if (race.rng() < 0.5) {
         s.dqOnFinish = 'Cut through the infield';
         return { text: `${h.name} cuts through the infield! The stewards saw that 👀`, drink: sip(2) };
@@ -541,9 +551,11 @@ const RACE_EVENTS = [
     when: (h, s, race) => !!race.randomOther(h, (o, os) => os.position < s.position - 0.03),
     apply: (h, s, race) => {
       const o = race.randomOther(h, (o2, os) => os.position < s.position - 0.03);
-      s.position = race.state[o.id].position;
       race.fx('rising', h, { emoji: '❤️' });
-      race.addMod(h, { mul: 0.9, dur: 2.5, badge: '😍' });
+      race.warp(h, race.state[o.id].position, {
+        dur: 0.7, style: 'slide',
+        onLand: () => race.addMod(h, { mul: 0.9, dur: 2.5, badge: '😍' }),
+      });
       return { text: `${h.name} falls in love with ${o.name} and drops back to flirt`, other: o };
     },
     drink: [sip(1), sip(1, 'other')],
@@ -568,8 +580,10 @@ const RACE_EVENTS = [
     apply: (h, s, race) => {
       freeze(race, h, 3, '😱', 'float', () => {
         const forward = race.rng() < 0.5;
-        s.position = clampPos(s.position + (forward ? 0.1 : -0.1));
-        race.pop(h, '✨');
+        const lane = race.horses.indexOf(h), to = clampPos(s.position + (forward ? 0.1 : -0.1));
+        race.fx('portal', h, { pos: s.position, lane, life: 0.3 });
+        race.fx('portal', h, { pos: to, lane, delay: 0.3, life: 0.35 });
+        race.warp(h, to, { dur: 0.6, style: 'wormhole', onLand: () => race.pop(h, '✨') });
         comic(race, h, forward ? 'BEAMED AHEAD!' : 'BEAMED BACK!', '#7dffb0');
       });
       return `${h.name} is ABDUCTED BY ALIENS! Where will it land?`;
@@ -641,8 +655,8 @@ const RACE_EVENTS = [
   {
     id: 'sneeze', icon: '🤧', luck: 'good', weight: 3,
     apply: (h, s, race) => {
-      s.position = clampPos(s.position + 0.03);
       race.pop(h, '💨');
+      race.warp(h, s.position + 0.03, { dur: 0.35, style: 'slide' });
       comic(race, h, 'ACHOO!', '#8fc7ff');
       return `${h.name} sneezes so hard it shoots forward`;
     },
@@ -651,11 +665,15 @@ const RACE_EVENTS = [
   {
     id: 'wormhole', icon: '🌀', weight: 2,
     apply: (h, s, race) => {
-      const delta = race.rng() * 0.2 - 0.08;
-      s.position = clampPos(s.position + delta);
-      race.fx('vortex', h);
-      comic(race, h, 'BLOOP!', '#c38bff');
-      return delta > 0
+      const from = s.position, to = clampPos(from + race.rng() * 0.2 - 0.08);
+      const lane = race.horses.indexOf(h);
+      race.fx('portal', h, { pos: from, lane, life: 0.45 });
+      race.fx('portal', h, { pos: to, lane, delay: 0.55, life: 0.5 });
+      race.warp(h, to, {
+        dur: 1, style: 'wormhole',
+        onLand: () => { race.pop(h, '✨'); comic(race, h, 'BLOOP!', '#c38bff'); },
+      });
+      return to > from
         ? { text: `${h.name} falls into a wormhole and pops out AHEAD!`, drink: hand(2) }
         : { text: `${h.name} falls into a wormhole and pops out BEHIND!`, drink: sip(2) };
     },
@@ -665,12 +683,12 @@ const RACE_EVENTS = [
     when: (h, s, race) => !!race.randomOther(h),
     apply: (h, s, race) => {
       const o = race.randomOther(h);
-      const os = race.state[o.id];
-      [s.position, os.position] = [os.position, s.position];
-      race.fx('arc', h, { emoji: '✨', other: o });
-      race.fx('arc', o, { emoji: '✨', other: h });
+      const mine = s.position, theirs = race.state[o.id].position;
+      const land = (x) => () => race.pop(x, '✨');
+      race.warp(h, theirs, { dur: 0.9, style: 'arc', onLand: land(h) });
+      race.warp(o, mine, { dur: 0.9, style: 'arc', onLand: land(o) });
       comic(race, h, 'SWAP!', '#c38bff');
-      const gained = s.position > os.position;
+      const gained = theirs > mine;
       return {
         text: `${h.name} and ${o.name} swap places by dark magic!`,
         other: o,
@@ -683,8 +701,8 @@ const RACE_EVENTS = [
     when: (h, s, race) => !!race.randomOther(h, (o, os) => os.position > s.position + 0.05),
     apply: (h, s, race) => {
       const o = race.randomOther(h, (o2, os) => os.position > s.position + 0.05);
-      race.fx('arc', h, { emoji: '🤸', other: o });
-      s.position = race.state[o.id].position;
+      const os = race.state[o.id];
+      race.warp(h, os.position + os.velocity * 0.8, { dur: 0.8, style: 'arc' });
       comic(race, h, 'HOP!', '#3ddc84');
       return { text: `${h.name}'s jockey hitches a ride on ${o.name}!`, other: o };
     },
@@ -834,6 +852,101 @@ const RACE_EVENTS = [
     },
   },
 
+  // ===================== POWERS (the backers pick who gets hit) =====================
+  {
+    id: 'spider', icon: '🕷️', weight: 1.5, luck: 'good', once: true,
+    apply: (h, s, race) => {
+      race.pop(h, '🕷️');
+      race.fx('camflash', h);
+      comic(race, h, 'CHOMP!', '#7dffb0');
+      freeze(race, h, 0.6, '🕷️', 'shake', () => race.choose(h, {
+        count: 2, icon: '🕸️', verb: 'Thwip!',
+        prompt: `${h.name} has spider powers! Pick 2 horses to web up`,
+        apply: (targets) => {
+          for (const t of targets) {
+            race.fx('web', h, { other: t });
+            after(race, t, 0.25, () => freeze(race, t, 2.5, '🕸️', 'webbed'));
+          }
+          race.addMod(h, { mul: 1.2, dur: 2.5, badge: '🕷️' });
+          return { text: `${h.name} webs up ${names(targets)}!`, drink: sip(2, 'targets'), cine: WIDE };
+        },
+      }));
+      return `${h.name} gets bitten by a RADIOACTIVE SPIDER!`;
+    },
+  },
+  {
+    id: 'wand', icon: '🪄', weight: 1.5, luck: 'good', once: true,
+    apply: (h, s, race) => {
+      race.pop(h, '🪄');
+      race.fx('rising', h, { emoji: '✨' });
+      comic(race, h, 'ABRACADABRA!', '#c38bff');
+      freeze(race, h, 0.6, '🪄', null, () => race.choose(h, {
+        count: 1, icon: '🐸', verb: 'Zap!',
+        prompt: `${h.name} found a magic wand! Pick a horse to turn into a frog`,
+        apply: ([t]) => {
+          const ts = race.state[t.id];
+          race.fx('zap', h, { other: t });
+          after(race, t, 0.35, () => {
+            const prev = ts.sprite;
+            ts.sprite = '🐸';
+            comic(race, t, 'RIBBIT!', '#3ddc84');
+            race.addMod(t, {
+              mul: 0.35, dur: 3.5, badge: '🪄', pose: 'bounce',
+              onEnd: () => { if (ts.sprite === '🐸') ts.sprite = prev; race.pop(t, '💨'); },
+            });
+          });
+          return { text: `${h.name} turns ${t.name} into a FROG!`, drink: sip(2, 'targets'), cine: WIDE };
+        },
+      }));
+      return `${h.name}'s jockey finds a MAGIC WAND lying on the track`;
+    },
+  },
+  {
+    id: 'remote', icon: '📺', weight: 1.2, luck: 'good', once: true,
+    apply: (h, s, race) => {
+      race.pop(h, '📺');
+      comic(race, h, 'CLICK!', '#4fd8ff');
+      freeze(race, h, 0.5, '📺', null, () => race.choose(h, {
+        count: 1, icon: '🔀', verb: 'Swap!',
+        prompt: `${h.name} found a universal remote! Pick a horse to swap places with`,
+        apply: ([t]) => {
+          const mine = s.position, theirs = race.state[t.id].position;
+          race.warp(h, theirs, { dur: 0.9, style: 'arc', onLand: () => race.pop(h, '✨') });
+          race.warp(t, mine, { dur: 0.9, style: 'arc', onLand: () => race.pop(t, '✨') });
+          comic(race, h, 'SWAP!', '#4fd8ff');
+          const cine = { zoom: 1.3, scale: 0.35, ms: 4500 };
+          return theirs > mine
+            ? { text: `${h.name} swaps places with ${t.name} and jumps AHEAD!`, drink: [hand(2), sip(2, 'targets')], cine }
+            : { text: `${h.name} swaps with ${t.name}… and goes BACKWARDS?!`, drink: [sip(2), hand(1, 'targets')], cine };
+        },
+      }));
+      return `${h.name}'s jockey picks up a mysterious UNIVERSAL REMOTE`;
+    },
+  },
+  {
+    id: 'bananas', icon: '🍌', weight: 1.5, luck: 'good', once: true,
+    apply: (h, s, race) => {
+      race.pop(h, '🍌');
+      comic(race, h, 'AMMO!', '#ffe14d');
+      freeze(race, h, 0.5, '🍌', null, () => race.choose(h, {
+        count: 3, icon: '🍌', verb: 'Throw!',
+        prompt: `${h.name} found a crate of banana peels! Pick 3 horses to hit`,
+        apply: (targets) => {
+          for (const t of targets) {
+            race.fx('arc', h, { emoji: '🍌', other: t });
+            after(race, t, 0.8, () => {
+              race.decal(t, '🍌');
+              comic(race, t, 'SPLAT!', '#ffe14d');
+              freeze(race, t, 1.5, '💫', 'spin');
+            });
+          }
+          return { text: `${h.name} pelts ${names(targets)} with banana peels!`, drink: sip(1, 'targets'), cine: WIDE };
+        },
+      }));
+      return `${h.name}'s jockey finds a crate of BANANA PEELS`;
+    },
+  },
+
   // ===================== WHOLE TRACK =====================
   {
     id: 'rain', icon: '🌧️', target: 'global', weight: 2, once: true,
@@ -861,8 +974,7 @@ const RACE_EVENTS = [
       race.shake(1.5);
       for (const a of race.active()) {
         const st = race.state[a.id];
-        st.position = clampPos(st.position + (race.rng() - 0.5) * 0.06);
-        race.addMod(a, { mul: 0.5, dur: 1.5, pose: 'shake' });
+        race.warp(a, st.position + (race.rng() - 0.5) * 0.06, { dur: 0.6, style: 'slide' });
       }
       return 'EARTHQUAKE! The whole field gets shuffled';
     },

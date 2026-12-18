@@ -117,6 +117,49 @@ function ellipse(ctx, x, y, rx, ry, rot = 0) {
   ctx.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), rot, 0, Math.PI * 2);
 }
 
+function drawVortex(ctx, x, y, s, t) {
+  if (s <= 0) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-t * 14);
+  ctx.scale(s, s * 0.6);
+  ctx.beginPath();
+  for (let k = 0; k < 70; k++) ctx.lineTo(Math.cos(k * 0.35) * k * 0.5, Math.sin(k * 0.35) * k * 0.5);
+  ctx.strokeStyle = '#c38bff';
+  ctx.lineWidth = 3;
+  ctx.shadowColor = '#c38bff';
+  ctx.shadowBlur = 14;
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Spider web over a point (webbed horses).
+function drawWeb(ctx, x, y, rad, alpha = 1) {
+  if (rad <= 0 || alpha <= 0) return;
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.lineWidth = 1.3;
+  const spokes = 10;
+  ctx.beginPath();
+  for (let k = 0; k < spokes; k++) {
+    const an = (k / spokes) * Math.PI * 2;
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(an) * rad, y + Math.sin(an) * rad * 0.8);
+  }
+  for (let ring = 1; ring <= 4; ring++) {
+    const rr = (ring / 4) * rad;
+    for (let k = 0; k <= spokes; k++) {
+      const an = (k / spokes) * Math.PI * 2;
+      const sag = k % 2 ? 0.9 : 1;
+      const px = x + Math.cos(an) * rr * sag, py = y + Math.sin(an) * rr * 0.8 * sag;
+      if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
 const easeOut = (p) => 1 - (1 - p) * (1 - p);
 
 const ANIMS = {
@@ -237,20 +280,27 @@ const ANIMS = {
     dur: 0.9,
     draw(ctx, t, a, r, race) {
       const h = animHorse(r, race, a.horseId);
-      if (!h) return;
-      const s = Math.sin((t / 0.9) * Math.PI) * 1.5;
-      ctx.save();
-      ctx.translate(h.x, h.y);
-      ctx.rotate(-t * 14);
-      ctx.scale(s, s * 0.6);
-      ctx.beginPath();
-      for (let k = 0; k < 70; k++) ctx.lineTo(Math.cos(k * 0.35) * k * 0.5, Math.sin(k * 0.35) * k * 0.5);
-      ctx.strokeStyle = '#c38bff';
-      ctx.lineWidth = 3;
-      ctx.shadowColor = '#c38bff';
-      ctx.shadowBlur = 14;
-      ctx.stroke();
-      ctx.restore();
+      if (h) drawVortex(ctx, h.x, h.y, Math.sin((t / 0.9) * Math.PI) * 1.5, t);
+    },
+  },
+
+  // Vortex at a fixed spot on the track (opts.pos, opts.lane), opening after
+  // opts.delay for opts.life race seconds. Used for wormhole entry and exit.
+  portal: {
+    dur: 2,
+    draw(ctx, t, a, r) {
+      const { pos, lane, delay = 0, life = 0.5 } = a.opts;
+      const local = t - delay;
+      if (local < 0 || local > life) return;
+      const x = r.worldX(pos) - r.camX - 24, y = r.laneMid(lane);
+      const glow = ctx.createRadialGradient(x, y, 0, x, y, 50);
+      const k = Math.sin((local / life) * Math.PI);
+      glow.addColorStop(0, `rgba(20,0,40,${0.8 * k})`);
+      glow.addColorStop(1, 'rgba(195,139,255,0)');
+      ctx.fillStyle = glow;
+      ellipse(ctx, x, y, 50, 30);
+      ctx.fill();
+      drawVortex(ctx, x, y, k * 1.6, local);
     },
   },
 
@@ -546,6 +596,53 @@ const ANIMS = {
         const x = wx + k * 22;
         const lift = Math.cos((k / 4) * (Math.PI / 2)) * 16;
         emoji(ctx, '🙌', x, r.STANDS - 30 - lift, 20);
+      }
+    },
+  },
+
+  // ---------------- Choice events ----------------
+  // Web strand from the horse (horseId) to a target (other), then a net on the target.
+  web: {
+    dur: 1,
+    draw(ctx, t, a, r, race) {
+      const h = animHorse(r, race, a.horseId), o = animHorse(r, race, a.otherId);
+      if (!h || !o) return;
+      const shoot = clamp01(t / 0.25);
+      const fade = 1 - clamp01((t - 0.5) / 0.5);
+      const sx = h.x + 18, sy = h.y - 14;
+      const ex = lerp(sx, o.x, shoot), ey = lerp(sy, o.y - 6, shoot) - Math.sin(shoot * Math.PI) * 30;
+      ctx.strokeStyle = `rgba(255,255,255,${0.9 * fade})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo((sx + ex) / 2, Math.min(sy, ey) - 30 * (1 - shoot), ex, ey);
+      ctx.stroke();
+      if (shoot < 1) emoji(ctx, '🕸️', ex, ey, 18, { rot: t * 20 });
+      else drawWeb(ctx, o.x, o.y - 4, 10 + 26 * easeOut(clamp01((t - 0.25) / 0.15)), fade);
+    },
+  },
+
+  // Sparkling magic bolt from the horse to a target, with a puff of smoke on arrival.
+  zap: {
+    dur: 0.9,
+    draw(ctx, t, a, r, race) {
+      const h = animHorse(r, race, a.horseId), o = animHorse(r, race, a.otherId);
+      if (!h || !o) return;
+      const p = clamp01(t / 0.35);
+      if (p < 1) {
+        for (let k = 0; k < 6; k++) {
+          const q = Math.max(0, p - k * 0.05);
+          const x = lerp(h.x + 16, o.x, q), y = lerp(h.y - 24, o.y - 6, q) - Math.sin(q * Math.PI) * 50;
+          emoji(ctx, k ? '✨' : '🌟', x, y, k ? 14 - k : 24, { rot: t * 15 + k, alpha: 1 - k * 0.14 });
+        }
+        return;
+      }
+      const q = (t - 0.35) / 0.55;
+      for (let k = 0; k < 7; k++) {
+        const an = (k / 7) * Math.PI * 2;
+        ctx.fillStyle = `rgba(200,160,255,${0.6 * (1 - q)})`;
+        ellipse(ctx, o.x + Math.cos(an) * q * 34, o.y - 4 + Math.sin(an) * q * 22, 8 + q * 12, 8 + q * 12);
+        ctx.fill();
       }
     },
   },

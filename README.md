@@ -6,7 +6,8 @@ A horse racing drinking game. Open `index.html` in a browser, no build step need
 2. **Betting:** each player in turn picks a horse and a stake (1, 2, 3 or 5 sips) and locks it in.
 3. **Race:** paddock news first (doping tests, drunk jockeys…), then the race itself. Chaos events
    (snipers, meteors, dragons, tornadoes, a slot machine and about 70 more) tell players to drink or hand out
-   sips on the spot.
+   sips on the spot. Some hand the backers a power (spider webs, a frog wand, bananas…) and pause
+   the race while they pick which horses to hit.
 4. **Results:** podium, payouts per player and a running session tally. Then on to the next race.
 
 Shortcuts for testing: `index.html?demo` skips to betting with three players already in;

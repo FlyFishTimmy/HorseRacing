@@ -212,6 +212,9 @@ function startRace() {
   showScreen('race');
   $('#race-no').textContent = app.raceNo;
   app.race = new Race(HORSES, RACE_EVENTS);
+  app.race.interactive = true;
+  app.choosing = null;
+  $('#choice').hidden = true;
   app.race.prerace(CHAOS.preraceMax);
   app.racing = false;
   app.renderer.resize();
@@ -243,6 +246,7 @@ function startRace() {
     const dtRace = dt * app.timeScale;
     if (app.racing) app.race.step(dtRace);
     if (app.racing) forceTestEvent();
+    if (app.race.pendingChoice && app.choosing !== app.race.pendingChoice) openChoice(app.race.pendingChoice);
     processLog(now);
     if (app.racing) watchRace(now);
     app.race.chaosPaused = !!app.cine;
@@ -339,6 +343,50 @@ function watchRace(now) {
   }
 }
 
+// ---------- Choice events: the horse's backers pick target horses ----------
+function openChoice(choice) {
+  app.choosing = choice;
+  endCine();   // zoom out so everyone can see the field
+  const h = choice.horse;
+  const backers = backersOf(h);
+  const who = backers.length ? joinNames(backers.map((p) => esc(p.name))) : `Nobody backed ${esc(h.name)}, so the table`;
+  const picked = new Set();
+  const el = $('#choice');
+  el.style.setProperty('--horse', h.color);
+  el.innerHTML = `
+    <div class="choice-icon">${choice.icon}</div>
+    <div class="choice-title">${esc(choice.prompt)}</div>
+    <div class="choice-who">${who} ${backers.length === 1 ? 'chooses' : 'choose'}</div>
+    <div class="choice-grid">${choice.options.map((o) => `
+      <button class="choice-horse" data-id="${o.id}" style="--horse:${o.color}">
+        <span class="ch-no">${horseNo(o)}</span>${esc(o.name)}
+      </button>`).join('')}
+    </div>
+    <button class="btn btn-gold choice-go" disabled>${esc(choice.verb)}</button>`;
+  const go = el.querySelector('.choice-go');
+  const refresh = () => {
+    go.disabled = picked.size !== choice.count;
+    go.textContent = `${choice.verb} (${picked.size}/${choice.count})`;
+    el.querySelectorAll('.choice-horse').forEach((b) => b.classList.toggle('picked', picked.has(b.dataset.id)));
+  };
+  el.querySelectorAll('.choice-horse').forEach((b) => b.addEventListener('click', () => {
+    const id = b.dataset.id;
+    if (picked.has(id)) picked.delete(id);
+    else if (choice.count === 1) { picked.clear(); picked.add(id); }
+    else if (picked.size < choice.count) picked.add(id);
+    refresh();
+  }));
+  go.addEventListener('click', () => {
+    if (app.race.pendingChoice !== choice) return;
+    el.hidden = true;
+    app.choosing = null;
+    app.race.resolveChoice(choice, choice.options.filter((o) => picked.has(o.id)));
+  });
+  refresh();
+  el.hidden = false;
+  restartAnim(el, 'slam');
+}
+
 // ---------- Slow-mo camera ----------
 // Every event gets a slow-motion zoom; big ones get a longer, slower, closer shot.
 // An event can tweak its shot with a `cine` field ({ zoom, scale, ms }).
@@ -380,6 +428,7 @@ function drinkGroup(who, entry) {
   switch (who) {
     case 'everyone': return app.players;
     case 'other': return entry.other ? backersOf(entry.other) : [];
+    case 'targets': return app.players.filter((p) => (entry.targets || []).some((t) => app.bets[p.id]?.horseId === t.id));
     case 'nonbackers': return entry.horse ? app.players.filter((p) => app.bets[p.id]?.horseId !== entry.horse.id) : [];
     case 'random': return shuffled(app.players).slice(0, 1);
     case 'random2': return shuffled(app.players).slice(0, 2);
@@ -395,6 +444,7 @@ function resolveDrinks(entry) {
     const group = drinkGroup(who, entry);
     if (!group.length) {
       const horse = who === 'other' ? entry.other : entry.horse;
+      if (who === 'targets') return { kind: 'none', text: `Nobody backed ${joinNames((entry.targets || []).map((t) => esc(t.name)))}` };
       return (who === 'backers' || who === 'other') && horse ? { kind: 'none', text: `Nobody backed ${horse.name}` } : null;
     }
     const names = who === 'everyone' ? 'Everyone' : joinNames(group.map((p) => esc(p.name)));

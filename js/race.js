@@ -29,8 +29,11 @@ class Race {
     this.weather = [];       // { type, start, until } track-wide visuals
     this.shakeUntil = 0;
     this.used = new Set();   // ids of events that already fired
+    this.fired = {};         // id -> times fired this race
     this.lastEventAt = -99;
     this.chaosPaused = false; // the game pauses chaos while the camera is busy with an event
+    this.interactive = false; // true in the real game: players pick targets for choice events
+    this.pendingChoice = null; // a choice the players are making; the race is paused meanwhile
     this.state = {};
     for (const h of horses) {
       this.state[h.id] = {
@@ -43,6 +46,7 @@ class Race {
         out: null,           // { reason: 'dnf'|'dq'|'scratched', label, pose, badge, time, note }
         sprite: null,        // emoji override, e.g. riderless horse
         dqOnFinish: null,    // reason text: horse is disqualified when it crosses the line
+        warp: null,          // { from, to, start, dur, style } while travelling to a new spot
       };
     }
   }
@@ -83,7 +87,20 @@ class Race {
     const defaults = { dnf: 'DNF', dq: 'DQ', scratched: 'SCRATCHED' };
     s.out = { reason, label: label || defaults[reason], pose, badge, note, time: this.time };
     s.mods = [];
+    s.warp = null;
     s.velocity = 0;
+  }
+
+  // Moves a horse to a new spot on the track. The race state jumps at once, but the
+  // horse is held for `dur` while the renderer shows the trip: 'arc' (leaps over),
+  // 'slide' (dashes along the ground) or 'wormhole' (shrinks away, pops out there).
+  warp(h, to, { dur = 0.8, style = 'arc', onLand = null } = {}) {
+    const s = this.state[h.id];
+    to = Math.max(0, Math.min(0.97, to));
+    s.warp = { from: s.position, to, start: this.time, dur, style };
+    s.position = to;
+    s.velocity = 0;
+    this.addMod(h, { mul: 0, dur, onEnd: onLand });
   }
 
   // Visual effect; kinds are listed in ANIMS in js/render.js.
@@ -128,6 +145,7 @@ class Race {
   }
 
   step(dt) {
+    if (this.pendingChoice) return;   // frozen while the players pick
     this.time += dt;
     for (const h of this.horses) {
       const s = this.state[h.id];
@@ -202,7 +220,7 @@ class Race {
       if (ev.target === 'global') return !ev.when || ev.when(this);
       return this.candidates(ev).length > 0;
     });
-    const ev = weightedPick(options, (e) => e.weight ?? 1, this.rng);
+    const ev = weightedPick(options, (e) => (e.weight ?? 1) * CHAOS.repeat ** (this.fired[e.id] || 0), this.rng);
     if (ev) this.fire(ev, ev.target === 'global' ? null : this.pickHorse(ev));
   }
 
@@ -231,6 +249,7 @@ class Race {
 
   fire(ev, h) {
     this.used.add(ev.id);
+    this.fired[ev.id] = (this.fired[ev.id] || 0) + 1;
     this.lastEventAt = this.time;
     const s = h ? this.state[h.id] : null;
     let res = ev.apply(h, s, this);
@@ -241,6 +260,32 @@ class Race {
     this.log.push({
       time: this.time, id: ev.id, icon: res.icon || ev.icon, text: res.text,
       drink: drink || null, horse: h, other: res.other || null, big: !!ev.big, cine: ev.cine || null,
+    });
+  }
+
+  // Players pick target horses (backers of h choose). In the real game the race
+  // pauses until they've picked; in the odds simulation it takes the horses
+  // furthest ahead, which is what people tend to do.
+  //   apply(targets) => { text, drink?, icon?, cine? }  drink can use who: 'targets'
+  choose(h, { count, icon, prompt, verb = 'Go!', apply }) {
+    if (!this.isRunning(h)) return;
+    const options = this.active().filter((o) => o !== h);
+    if (!options.length) return;
+    const choice = { horse: h, count: Math.min(count, options.length), icon, prompt, verb, options, apply };
+    if (this.interactive) this.pendingChoice = choice;
+    else {
+      const best = [...options].sort((a, b) => this.state[b.id].position - this.state[a.id].position);
+      this.resolveChoice(choice, best.slice(0, choice.count));
+    }
+  }
+
+  resolveChoice(choice, targets) {
+    this.pendingChoice = null;
+    const res = choice.apply(targets);
+    if (!res) return;
+    this.log.push({
+      time: this.time, id: 'choice', icon: res.icon || choice.icon, text: res.text, drink: res.drink || null,
+      horse: choice.horse, other: targets[0] || null, targets, big: false, cine: res.cine || null,
     });
   }
 
