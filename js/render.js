@@ -4,6 +4,9 @@
 const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
 const DISPLAY_FONT = '"Luckiest Guy","Impact",sans-serif';
 
+// Knock-out poses that animate the horse off the track (they skip the grey-out).
+const EXIT_POSES = new Set(['carried', 'sink', 'twister', 'yanked', 'balloon']);
+
 class TrackRenderer {
   constructor(canvas, horses) {
     this.canvas = canvas;
@@ -116,6 +119,7 @@ class TrackRenderer {
     this.drawDecals(race);
     this.updateParticles(race, dtRace);
     this.drawParticles();
+    this.drawWeatherUnder(race);
     this.drawHorses(race, dtRace);
     this.drawAnims(race);
     ctx.restore();
@@ -384,10 +388,11 @@ class TrackRenderer {
       const s = race.state[h.id];
       const fx = this.fx[h.id];
       const knocked = s.out && !s.finished;   // DNF / scratched (DQ'd horses did finish)
-      const poseMod = s.mods.find((m) => m.pose);
+      const poseMod = s.mods.findLast((m) => m.pose);
       const pose = s.out ? s.out.pose : poseMod?.pose || null;
       const x = this.displayX(h, race) - this.camX; // nose
       const y = this.laneMid(i);
+      if (pose === 'hidden') return;
       if (pose === 'gone') {
         if (x > -90 && x < this.W + 90) this.labelPill(x - 60, y, s.out.label, '#b3241d', '#fff');
         return;
@@ -402,7 +407,9 @@ class TrackRenderer {
       // Pose → transform
       let bob = -Math.abs(Math.sin(fx.phase)) * (1 + 5 * gait);
       let rot = Math.sin(fx.phase * 2) * 0.05 * gait;
-      let dx = 0, size = 1, face = -1, alpha = 1, shadow = true;
+      let dx = 0, size = 1, sy = 1, face = -1, alpha = 1, shadow = true, gray = false, clipGround = false;
+      const exiting = knocked && EXIT_POSES.has(pose);
+      const outFor = s.out ? race.time - s.out.time : 0;
       const since = (t) => race.time - t;
       switch (pose) {
         case 'wobble': rot = Math.sin(this.time * 8) * 0.3; break;
@@ -418,17 +425,68 @@ class TrackRenderer {
         case 'bounce': bob = -Math.abs(Math.sin(this.time * 6)) * 22; break;
         case 'stand': bob = 0; rot = 0; break;
         case 'carried':
-          bob = -since(s.out.time) * 70;
-          alpha = Math.max(0, 1 - since(s.out.time) / 2.5);
+          bob = -outFor * 70;
+          alpha = Math.max(0, 1 - outFor / 2.5);
           shadow = false;
           break;
+        case 'squashed': sy = 0.28; bob = 14; rot = 0; size = 1.15; break;
+        case 'sink':
+          bob = sinkDepth(outFor);
+          rot = Math.sin(this.time * 22) * 0.1;
+          alpha = 1 - clamp01((outFor - 0.9) / 0.3);
+          shadow = false;
+          clipGround = true;
+          break;
+        case 'twister':
+          bob = -outFor * 150;
+          dx = Math.sin(outFor * 7) * 26;
+          rot = outFor * 14;
+          size = Math.max(0.25, 1 - outFor * 0.4);
+          alpha = 1 - outFor / 1.4;
+          shadow = false;
+          break;
+        case 'yanked': {
+          const o = yankOffset(this, i, outFor);
+          dx = o.dx; bob = o.dy; rot = o.rot; alpha = o.alpha;
+          break;
+        }
+        case 'balloon':
+          bob = -outFor * 42 - 6;
+          dx = Math.sin(outFor * 2) * 12;
+          rot = Math.sin(outFor * 2) * 0.12;
+          alpha = 1 - clamp01((outFor - 4) / 1);
+          shadow = false;
+          break;
+        case 'backflip': {
+          const p = clamp01(since(poseMod.start) / (poseMod.until - poseMod.start));
+          bob = -Math.sin(p * Math.PI) * 62;
+          rot = -p * Math.PI * 2;
+          break;
+        }
+        case 'launched': {
+          const p = clamp01(since(poseMod.start) / (poseMod.until - poseMod.start));
+          bob = -Math.sin(p * Math.PI) * 140;
+          rot = p * Math.PI * 2;
+          shadow = p < 0.1 || p > 0.9;
+          break;
+        }
+        case 'ball': size = 0.6; bob = 6; rot = since(poseMod.start) * 25; break;
+        case 'frozen': bob = 0; rot = 0; gray = true; break;
       }
-      if (knocked && pose !== 'carried') alpha = 0.65;
-      if (alpha <= 0) return;
+      if (knocked && !EXIT_POSES.has(pose)) alpha = 0.65;
+      if (alpha <= 0) {
+        if (exiting) this.labelPill(x - 60, y, s.out.label, '#b3241d', '#fff');
+        return;
+      }
       const cx = x - 24 + dx;
 
       ctx.save();
       ctx.globalAlpha = alpha;
+      if (clipGround) {
+        ctx.beginPath();
+        ctx.rect(cx - 120, y - 400, 240, 416);
+        ctx.clip();
+      }
 
       if (shadow) {
         ctx.fillStyle = 'rgba(0,0,0,0.28)';
@@ -473,11 +531,12 @@ class TrackRenderer {
       ctx.save();
       ctx.translate(cx, y + bob);
       ctx.rotate(rot);
-      ctx.scale(size, size);
+      ctx.scale(size, size * sy);
       ctx.save();
       ctx.scale(face, 1);
       if (boosted) { ctx.shadowColor = '#ff9d00'; ctx.shadowBlur = 18; }
-      if (knocked) ctx.filter = 'grayscale(0.7)';
+      if (gray) ctx.filter = 'grayscale(1) brightness(1.1)';
+      else if (knocked && !exiting) ctx.filter = 'grayscale(0.7)';
       ctx.font = `42px ${EMOJI_FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -495,7 +554,25 @@ class TrackRenderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(i + 1, face * 20, -11);
+      if (pose === 'ball') {
+        ctx.globalAlpha *= 0.7;
+        const g = ctx.createRadialGradient(-10, -12, 3, 0, 0, 40);
+        g.addColorStop(0, '#7f9bff');
+        g.addColorStop(1, '#14205a');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, 38, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#0a0f2e';
+        for (const [hx, hy] of [[-8, -18], [6, -20], [-1, -6]]) {
+          ctx.beginPath();
+          ctx.arc(hx, hy, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
       ctx.restore();
+
+      if (pose === 'balloon') drawBalloons(ctx, cx, y + bob - 16, 1, this.time);
 
       if (pose === 'carried') {
         ctx.font = `40px ${EMOJI_FONT}`;
@@ -504,8 +581,8 @@ class TrackRenderer {
       }
 
       // Status badge above the horse
-      const badge = s.out ? s.out.badge : s.mods.find((m) => m.badge)?.badge;
-      if (badge && pose !== 'carried') {
+      const badge = s.out ? s.out.badge : s.mods.findLast((m) => m.badge)?.badge;
+      if (badge && !exiting) {
         ctx.font = `20px ${EMOJI_FONT}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -515,7 +592,7 @@ class TrackRenderer {
 
       // Labels: finishing place or knock-out reason
       const place = race.finishOrder.indexOf(h);
-      if (s.out && pose !== 'carried') {
+      if (s.out && !exiting) {
         this.labelPill(x + 4, y, s.out.label, '#b3241d', '#fff');
       } else if (place >= 0) {
         const label = ['1st', '2nd', '3rd'][place] || `${place + 1}th`;
@@ -537,7 +614,24 @@ class TrackRenderer {
     ctx.fillText(text, x + w / 2, y + 1);
   }
 
-  // Track-wide effects: rain, blackout, lightning flash.
+  // Time stop: greys out the track and crowd, drawn under the horses so the
+  // one horse still moving keeps its colour (frozen horses use the 'frozen' pose).
+  drawWeatherUnder(race) {
+    const ctx = this.ctx;
+    for (const w of race.weather) {
+      if (w.type !== 'timestop' || race.time > w.until) continue;
+      const fade = Math.min(1, (race.time - w.start) * 4, (w.until - race.time) * 4);
+      ctx.save();
+      ctx.globalCompositeOperation = 'saturation';
+      ctx.fillStyle = `rgba(128,128,128,${fade})`;
+      ctx.fillRect(-2000, -2000, this.W + 4000, this.H + 4000);
+      ctx.restore();
+      ctx.fillStyle = `rgba(60,90,170,${0.2 * fade})`;
+      ctx.fillRect(-2000, -2000, this.W + 4000, this.H + 4000);
+    }
+  }
+
+  // Track-wide effects: rain, blackout, lightning flash, bullet-time tint.
   drawWeather(race) {
     const ctx = this.ctx;
     for (const w of race.weather) {
@@ -567,6 +661,14 @@ class TrackRenderer {
             emoji(ctx, '👀', this.displayX(h, race) - this.camX - 14, this.laneMid(i) - 6, 16, { alpha: fade });
           });
         }
+      } else if (w.type === 'matrix') {
+        ctx.fillStyle = `rgba(0,255,120,${0.13 * fade})`;
+        ctx.fillRect(0, 0, this.W, this.H);
+        const v = ctx.createRadialGradient(this.W / 2, this.H / 2, this.H * 0.3, this.W / 2, this.H / 2, this.W * 0.7);
+        v.addColorStop(0, 'rgba(0,0,0,0)');
+        v.addColorStop(1, `rgba(0,10,0,${0.6 * fade})`);
+        ctx.fillStyle = v;
+        ctx.fillRect(0, 0, this.W, this.H);
       } else if (w.type === 'flash') {
         ctx.fillStyle = `rgba(255,255,255,${0.85 * (left / (w.until - w.start))})`;
         ctx.fillRect(0, 0, this.W, this.H);

@@ -70,6 +70,55 @@ function drawComic(ctx, x, y, text, color, t, dur = 0.9) {
   ctx.restore();
 }
 
+// Exit poses (render.js) and the anims that go with them share these, so ropes,
+// tentacles and balloons stay attached to the horse as it leaves.
+function sinkDepth(t) { return 64 * clamp01(t / 0.8) ** 2; }
+
+function yankOffset(r, lane, t) {
+  const q = clamp01(t / 0.8);
+  const e = q * q * (3 - 2 * q);
+  const dy = (edgeY(r, lane) - r.laneMid(lane)) * e;
+  return { dx: 90 * e, dy, rot: Math.sin(t * 30) * 0.25 * (1 - e) + (dy < 0 ? -0.5 : 0.5) * e, alpha: 1 - clamp01((t - 0.8) / 0.4) };
+}
+
+// A bunch of balloons tied to a point (the saddle).
+function drawBalloons(ctx, x, y, scale, time) {
+  if (scale <= 0) return;
+  const spots = [[0, -40], [-17, -32], [17, -33], [-9, -55], [10, -57], [-25, -50], [24, -49]];
+  const pos = spots.map(([bx, by], k) => [x + bx * scale + Math.sin(time * 2 + k) * 2, y + by * scale]);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+  ctx.lineWidth = 1;
+  for (const [bx, by] of pos) {
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(bx, by + 11 * scale);
+    ctx.stroke();
+  }
+  pos.forEach(([bx, by], k) => {
+    ctx.save();
+    ctx.filter = `hue-rotate(${k * 51}deg)`;
+    emoji(ctx, '🎈', bx, by, 26 * scale);
+    ctx.restore();
+  });
+  ctx.restore();
+}
+
+function bezierAt(p0, p1, p2, p3, u) {
+  const v = 1 - u;
+  return {
+    x: v * v * v * p0.x + 3 * v * v * u * p1.x + 3 * v * u * u * p2.x + u * u * u * p3.x,
+    y: v * v * v * p0.y + 3 * v * v * u * p1.y + 3 * v * u * u * p2.y + u * u * u * p3.y,
+  };
+}
+
+function ellipse(ctx, x, y, rx, ry, rot = 0) {
+  ctx.beginPath();
+  ctx.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), rot, 0, Math.PI * 2);
+}
+
+const easeOut = (p) => 1 - (1 - p) * (1 - p);
+
 const ANIMS = {
   // ---------------- Horse effects ----------------
   pop: {
@@ -497,6 +546,580 @@ const ANIMS = {
         const x = wx + k * 22;
         const lift = Math.cos((k / 4) * (Math.PI / 2)) * 16;
         emoji(ctx, '🙌', x, r.STANDS - 30 - lift, 20);
+      }
+    },
+  },
+
+  // ---------------- Big set pieces ----------------
+  // Fireball from the sky; impact at 0.55, then shockwave, debris and smoke.
+  meteor: {
+    dur: 1.8,
+    draw(ctx, t, a, r, race) {
+      const h = animHorse(r, race, a.horseId);
+      if (!h) return;
+      const T = 0.55;
+      if (t < T) {
+        const p = t / T, e = p * p;
+        const sx = h.x - 340, sy = h.y - 440;
+        const x = lerp(sx, h.x, e), y = lerp(sy, h.y - 6, e);
+        ctx.fillStyle = `rgba(0,0,0,${0.15 + p * 0.4})`;
+        ellipse(ctx, h.x, h.y + 16, 10 + p * 46, 4 + p * 11);
+        ctx.fill();
+        const tail = ctx.createLinearGradient(lerp(sx, x, 0.4), lerp(sy, y, 0.4), x, y);
+        tail.addColorStop(0, 'rgba(255,90,0,0)');
+        tail.addColorStop(1, 'rgba(255,220,140,0.95)');
+        ctx.strokeStyle = tail;
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 18 + p * 10;
+        ctx.beginPath();
+        ctx.moveTo(lerp(sx, x, 0.4), lerp(sy, y, 0.4));
+        ctx.lineTo(x, y);
+        ctx.stroke();
+        const core = ctx.createRadialGradient(x, y, 0, x, y, 22 + p * 14);
+        core.addColorStop(0, '#fff');
+        core.addColorStop(0.35, '#ffe14d');
+        core.addColorStop(0.7, '#ff6a00');
+        core.addColorStop(1, 'rgba(255,60,0,0)');
+        ctx.fillStyle = core;
+        ellipse(ctx, x, y, 22 + p * 14, 22 + p * 14);
+        ctx.fill();
+        emoji(ctx, '🪨', x, y, 18 + p * 8, { rot: t * 20 });
+        if (Math.floor(r.time * 6) % 2) emoji(ctx, '❗', h.x, h.y - 44, 22);
+        return;
+      }
+      const q = (t - T) / (1.8 - T);
+      const fire = ctx.createRadialGradient(h.x, h.y, 0, h.x, h.y, 40 + q * 110);
+      fire.addColorStop(0, `rgba(255,255,230,${1 - q})`);
+      fire.addColorStop(0.4, `rgba(255,170,40,${0.9 * (1 - q)})`);
+      fire.addColorStop(1, 'rgba(255,60,0,0)');
+      ctx.fillStyle = fire;
+      ellipse(ctx, h.x, h.y, 40 + q * 110, 40 + q * 110);
+      ctx.fill();
+      for (let k = 0; k < 2; k++) {
+        const qq = clamp01(q * 1.6 - k * 0.25);
+        if (qq <= 0 || qq >= 1) continue;
+        ctx.strokeStyle = `rgba(255,230,170,${1 - qq})`;
+        ctx.lineWidth = 2 + 8 * (1 - qq);
+        ellipse(ctx, h.x, h.y + 14, qq * 260, qq * 70);
+        ctx.stroke();
+      }
+      const rng = seededRng(31);
+      for (let k = 0; k < 12; k++) {
+        const ang = 0.25 + rng() * 2.6, v = 130 + rng() * 160;
+        const x = h.x + Math.cos(ang) * v * q;
+        const y = h.y - Math.sin(ang) * v * q * 1.3 + 260 * q * q;
+        emoji(ctx, k % 3 ? '🪨' : '🔥', x, y, 12 + rng() * 12, { rot: q * 12 + k, alpha: 1 - q });
+      }
+      for (let k = 0; k < 6; k++) {
+        ctx.fillStyle = `rgba(70,60,60,${0.5 * (1 - q)})`;
+        ellipse(ctx, h.x + (k - 2.5) * 16 * (1 + q), h.y - q * (60 + k * 12), 12 + q * 28, 12 + q * 28);
+        ctx.fill();
+      }
+    },
+  },
+
+  // Piano drops on the horse at 0.5: shadow grows, then squash, notes and dust.
+  piano: {
+    dur: 1.6,
+    draw(ctx, t, a, r, race) {
+      const h = animHorse(r, race, a.horseId);
+      if (!h) return;
+      const T = 0.5;
+      if (t < T) {
+        const p = t / T;
+        ctx.fillStyle = `rgba(0,0,0,${0.15 + p * 0.4})`;
+        ellipse(ctx, h.x, h.y + 16, 8 + p * 34, 3 + p * 7);
+        ctx.fill();
+        emoji(ctx, '🎹', h.x, lerp(h.y - 400, h.y - 16, p * p), 78, { rot: Math.sin(t * 9) * 0.15 });
+        if (Math.floor(r.time * 6) % 2) emoji(ctx, '❗', h.x + 18, h.y - 44, 22);
+        return;
+      }
+      const q = (t - T) / (1.6 - T);
+      const squash = 1 - Math.sin(Math.min(1, q * 5) * Math.PI) * 0.3;
+      ctx.save();
+      ctx.globalAlpha = 1 - clamp01((q - 0.75) / 0.25);
+      ctx.translate(h.x, h.y + 14);
+      ctx.scale(2 - squash, squash);
+      emoji(ctx, '🎹', 0, -26, 78);
+      ctx.restore();
+      ['🎵', '🎶', '🎼', '🎵', '🎶', '🎵', '🎶', '🎼'].forEach((n, k) => {
+        const ang = Math.PI * (0.1 + (k / 7) * 0.8);
+        emoji(ctx, n, h.x + Math.cos(ang) * q * 130, h.y - 20 - Math.sin(ang) * q * 110, 20, { rot: Math.sin(q * 8 + k) * 0.4, alpha: 1 - q });
+      });
+      for (let k = -3; k <= 3; k++) {
+        ctx.fillStyle = `rgba(214,170,120,${0.6 * (1 - q)})`;
+        ellipse(ctx, h.x + k * 14 * (1 + q * 3), h.y + 14 - Math.abs(k) * 2, 8 + q * 14, 6 + q * 8);
+        ctx.fill();
+      }
+    },
+  },
+
+  // Funnel cloud spinning on the horse; leaves up and to the right at the end.
+  tornado: {
+    dur: 2.2,
+    draw(ctx, t, a, r, race) {
+      const h = animHorse(r, race, a.horseId);
+      if (!h) return;
+      const grow = easeOut(clamp01(t / 0.35));
+      const leave = clamp01((t - 1.5) / 0.7);
+      const bx = h.x + leave * 180, by = h.y + 16 - leave * 40;
+      ctx.save();
+      ctx.globalAlpha = 1 - leave;
+      for (let k = 14; k >= 0; k--) {
+        const yy = by - k * 15 * grow;
+        const w = (8 + k * 2 + k * k * 0.5) * (0.4 + 0.6 * grow);
+        const sx = bx + Math.sin(r.time * 6 + k * 0.5) * k * 1.5;
+        const c = 150 - k * 3;
+        ctx.fillStyle = `rgba(${c},${c},${c + 15},0.4)`;
+        ellipse(ctx, sx, yy, w, 4 + k * 0.7);
+        ctx.fill();
+        const st = r.time * 9 + k;
+        ctx.strokeStyle = 'rgba(235,235,245,0.6)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(sx, yy, w, 4 + k * 0.7, 0, st, st + 2.2);
+        ctx.stroke();
+      }
+      const junk = ['🍃', '🪵', '🥕', '🍺', '🎩', '🍃', '🌿', '🧢'];
+      junk.forEach((j, i) => {
+        const k = (i / junk.length) * 14;
+        const ang = r.time * 7 + i * 1.7;
+        const w = 12 + k * 2 + k * k * 0.5;
+        emoji(ctx, j, bx + Math.cos(ang) * w, by - k * 15 * grow + Math.sin(ang) * 4, 16, { rot: ang, alpha: grow });
+      });
+      ctx.restore();
+    },
+  },
+
+  // Cowboy at the edge of the track: spins the lasso, throws it, hauls the horse in.
+  lasso: {
+    dur: 2.4,
+    draw(ctx, t, a, r, race) {
+      const h = animHorse(r, race, a.horseId);
+      if (!h) return;
+      const top = h.i < r.horses.length / 2;
+      const ex = h.x + 90, ey = edgeY(r, h.i) + (top ? -4 : 6);
+      const fade = clamp01((2.4 - t) / 0.3);
+      const rise = clamp01(t / 0.15);
+      const hand = { x: ex - 16, y: ey - 8 };
+      ctx.strokeStyle = '#e2c08d';
+      ctx.lineWidth = 2.5;
+      if (t < 0.4) {
+        const ang = r.time * 14;
+        const lx = hand.x + Math.cos(ang) * 6, ly = hand.y - 28;
+        ctx.globalAlpha = rise;
+        ctx.beginPath();
+        ctx.moveTo(hand.x, hand.y);
+        ctx.lineTo(lx + Math.cos(ang) * 20, ly + Math.sin(ang) * 6);
+        ctx.stroke();
+        ellipse(ctx, lx, ly, 20, 6);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      } else {
+        const s = race.state[a.horseId];
+        const p = clamp01((t - 0.4) / 0.2);
+        let tx = h.x + 10, ty = h.y - 10, ropeA = 1;
+        if (s.out) {
+          const o = yankOffset(r, h.i, race.time - s.out.time);
+          tx += o.dx; ty += o.dy; ropeA = o.alpha;
+        }
+        const lx = lerp(hand.x, tx, p), ly = lerp(hand.y - 28, ty, p) - Math.sin(p * Math.PI) * 40;
+        ctx.globalAlpha = ropeA;
+        ctx.beginPath();
+        ctx.moveTo(hand.x, hand.y);
+        ctx.quadraticCurveTo((hand.x + lx) / 2, (hand.y + ly) / 2 + (s.out ? 0 : 16), lx, ly);
+        ctx.stroke();
+        ellipse(ctx, lx, ly, lerp(20, 11, p), lerp(6, 13, p), 0.3 * p);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      emoji(ctx, '🤠', ex, ey + (1 - rise) * 20, 36, { alpha: rise * fade });
+    },
+  },
+
+  // Dragon flies in, breathes fire 0.4-1.15, flies off.
+  dragon: {
+    dur: 2.1,
+    draw(ctx, t, a, r, race) {
+      const h = animHorse(r, race, a.horseId);
+      if (!h) return;
+      const hx = h.x + 130, hy = h.y - 80;
+      let x, y;
+      if (t < 0.4) {
+        const e = easeOut(t / 0.4);
+        x = lerp(h.x + 420, hx, e); y = lerp(h.y - 320, hy, e);
+      } else if (t < 1.3) {
+        x = hx + Math.sin(r.time * 6) * 4; y = hy + Math.sin(r.time * 9) * 6;
+      } else {
+        const p = (t - 1.3) / 0.8;
+        x = lerp(hx, hx + 320, p * p); y = lerp(hy, hy - 280, p * p);
+      }
+      if (t > 0.4 && t < 1.15) {
+        const f = Math.min(1, (t - 0.4) * 8, (1.15 - t) * 8);
+        const mouth = { x: x - 36, y: y + 6 };
+        const g = ctx.createLinearGradient(mouth.x, mouth.y, h.x, h.y);
+        g.addColorStop(0, `rgba(255,245,170,${0.85 * f})`);
+        g.addColorStop(1, `rgba(255,80,0,${0.45 * f})`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(mouth.x, mouth.y - 4);
+        ctx.lineTo(h.x - 26, h.y - 34);
+        ctx.lineTo(h.x - 26, h.y + 24);
+        ctx.lineTo(mouth.x, mouth.y + 4);
+        ctx.closePath();
+        ctx.fill();
+        for (let i = 0; i < 16; i++) {
+          const u = (r.time * 1.8 + i / 16) % 1;
+          const fx = lerp(mouth.x, h.x, u) + Math.sin(i * 7.3 + r.time * 20) * 6 * u;
+          const fy = lerp(mouth.y, h.y - 4, u) + Math.cos(i * 3.1 + r.time * 17) * 16 * u;
+          emoji(ctx, '🔥', fx, fy, 12 + u * 26, { alpha: f * (u < 0.9 ? 1 : (1 - u) * 10) });
+        }
+        const glow = ctx.createRadialGradient(h.x, h.y, 0, h.x, h.y, 80);
+        glow.addColorStop(0, `rgba(255,140,0,${0.55 * f})`);
+        glow.addColorStop(1, 'rgba(255,80,0,0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(h.x - 80, h.y - 80, 160, 160);
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ellipse(ctx, x, h.y + 18, 40, 6);
+      ctx.fill();
+      emoji(ctx, '🐉', x, y, 80, { rot: Math.sin(r.time * 5) * 0.06 });
+    },
+  },
+
+  // The ground cracks, a tentacle rises, wraps the horse and pulls it under.
+  tentacle: {
+    dur: 2.4,
+    draw(ctx, t, a, r, race) {
+      const h = animHorse(r, race, a.horseId);
+      if (!h) return;
+      const gy = h.y + 15;
+      const open = easeOut(clamp01(t / 0.25)) * (1 - clamp01((t - 2.0) / 0.4));
+      if (open <= 0) return;
+      const rng = seededRng(77);
+      ctx.strokeStyle = '#3a210f';
+      ctx.lineWidth = 2;
+      for (let k = 0; k < 7; k++) {
+        const ang = rng() * Math.PI * 2, len = (40 + rng() * 40) * open;
+        ctx.beginPath();
+        ctx.moveTo(h.x, gy);
+        ctx.lineTo(h.x + Math.cos(ang) * len * 0.5 + (rng() - 0.5) * 10, gy + Math.sin(ang) * len * 0.12);
+        ctx.lineTo(h.x + Math.cos(ang) * len, gy + Math.sin(ang) * len * 0.25);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#140b05';
+      ellipse(ctx, h.x, gy, 38 * open, 10 * open);
+      ctx.fill();
+      ctx.strokeStyle = '#5a3418';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      const s = race.state[a.horseId];
+      const depth = s.out ? sinkDepth(race.time - s.out.time) : 0;
+      const rise = easeOut(clamp01((t - 0.2) / 0.3));
+      const wrap = clamp01((t - 0.5) / 0.25);
+      const retreat = clamp01((t - 1.3) / 0.5);
+      if (rise <= 0 || retreat >= 1) return;
+      const base = { x: h.x + 22, y: gy + 4 };
+      const crest = { x: h.x + 40 - wrap * 30, y: lerp(gy, h.y - 60, rise) + depth + retreat * 100 };
+      const tip = { x: lerp(crest.x, h.x - 16, wrap), y: lerp(crest.y, h.y - 6, wrap) + depth * wrap + retreat * 100 };
+      const c1 = { x: base.x + 30, y: base.y - 30 * rise };
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(h.x - 200, h.y - 300, 400, gy - h.y + 300);
+      ctx.clip();
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(base.x, base.y);
+      ctx.bezierCurveTo(c1.x, c1.y, crest.x + 20, crest.y, tip.x, tip.y);
+      ctx.strokeStyle = '#5b2378';
+      ctx.lineWidth = 15;
+      ctx.stroke();
+      ctx.strokeStyle = '#a45bd1';
+      ctx.lineWidth = 8;
+      ctx.stroke();
+      ctx.fillStyle = '#f1d6ff';
+      for (let u = 0.2; u < 0.95; u += 0.12) {
+        const pt = bezierAt(base, c1, { x: crest.x + 20, y: crest.y }, tip, u);
+        ellipse(ctx, pt.x, pt.y + 3, 2.5, 2.5);
+        ctx.fill();
+      }
+      ctx.restore();
+    },
+  },
+
+  // Balloons inflating on the saddle (the 'balloon' exit pose carries them away).
+  inflate: {
+    dur: 0.8,
+    draw(ctx, t, a, r, race) {
+      const h = animHorse(r, race, a.horseId);
+      if (!h) return;
+      const p = clamp01(t / 0.7);
+      const back = 1 + 2.7 * (p - 1) ** 3 + 1.7 * (p - 1) ** 2;
+      drawBalloons(ctx, h.x, h.y - 16, back, r.time);
+    },
+  },
+
+  // Police lights washing over the horse.
+  siren: {
+    dur: 3,
+    draw(ctx, t, a, r, race) {
+      const h = animHorse(r, race, a.horseId);
+      if (!h) return;
+      const fade = Math.min(1, t * 4, (3 - t) * 2);
+      const on = Math.floor(r.time * 6) % 2;
+      const g = ctx.createRadialGradient(h.x, h.y, 0, h.x, h.y, 170);
+      g.addColorStop(0, on ? `rgba(255,40,40,${0.5 * fade})` : `rgba(40,110,255,${0.5 * fade})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(h.x - 170, h.y - 170, 340, 340);
+      if (t > 0.9) emoji(ctx, '👮', h.x - 36, h.y - 4, 28, { alpha: fade });
+    },
+  },
+
+  // Cannon parked on the track (opts.pos, opts.lane). Fuse until 0.55, then BOOM.
+  cannon: {
+    dur: 1.8,
+    draw(ctx, t, a, r) {
+      const x = r.worldX(a.opts.pos) - r.camX - 24, y = r.laneMid(a.opts.lane);
+      const T = 0.55;
+      const recoil = t > T ? Math.max(0, 1 - (t - T) * 6) * 14 : 0;
+      const ang = -0.45;
+      const mx = x - 8 + Math.cos(ang) * 14, my = y + 6 + Math.sin(ang) * 14;
+      ctx.globalAlpha = clamp01((1.8 - t) / 0.4);
+      ctx.save();
+      ctx.translate(x - 8, y + 6);
+      ctx.rotate(ang);
+      ctx.fillStyle = '#2b2b33';
+      roundRect(ctx, -48 - recoil, -13, 62, 26, 9);
+      ctx.fill();
+      ctx.fillStyle = '#4a4a56';
+      roundRect(ctx, 8 - recoil, -15, 9, 30, 3);
+      ctx.fill();
+      ctx.fillStyle = '#ffc83d';
+      ctx.fillRect(-30 - recoil, -13, 5, 26);
+      ctx.restore();
+      ctx.fillStyle = '#7a4b22';
+      ctx.strokeStyle = '#3a2410';
+      ctx.lineWidth = 2;
+      ellipse(ctx, x - 22, y + 15, 12, 12);
+      ctx.fill();
+      ctx.stroke();
+      for (let k = 0; k < 4; k++) {
+        const sa = k * (Math.PI / 4) + recoil * 0.1;
+        ctx.beginPath();
+        ctx.moveTo(x - 22 - Math.cos(sa) * 11, y + 15 - Math.sin(sa) * 11);
+        ctx.lineTo(x - 22 + Math.cos(sa) * 11, y + 15 + Math.sin(sa) * 11);
+        ctx.stroke();
+      }
+      if (t < T) {
+        const fx = x - 8 - Math.cos(ang) * 46, fy = y + 6 - Math.sin(ang) * 46;
+        emoji(ctx, '✨', fx - 4, fy + 2, 14 + Math.sin(r.time * 40) * 5);
+        if (Math.floor(r.time * 4) % 2) emoji(ctx, '😬', mx + 6, my - 26, 20);
+        return;
+      }
+      const q = (t - T) / (1.8 - T);
+      const flash = ctx.createRadialGradient(mx, my, 0, mx, my, 20 + 70 * (1 - q));
+      flash.addColorStop(0, `rgba(255,255,220,${1 - q})`);
+      flash.addColorStop(1, 'rgba(255,150,0,0)');
+      ctx.fillStyle = flash;
+      ellipse(ctx, mx, my, 20 + 70 * (1 - q), 20 + 70 * (1 - q));
+      ctx.fill();
+      for (let k = 0; k < 7; k++) {
+        const d = q * (30 + k * 14);
+        ctx.fillStyle = `rgba(225,225,225,${0.65 * (1 - q)})`;
+        ellipse(ctx, mx + Math.cos(ang) * d + Math.sin(k) * 8, my + Math.sin(ang) * d - q * 20, 8 + q * 22, 8 + q * 22);
+        ctx.fill();
+      }
+      if (q < 0.3) emoji(ctx, '💥', mx + 10, my - 6, 56 * (1 - q));
+    },
+  },
+
+  // Bullets crossing in extreme slow-mo with ripple trails (horse backflips over them).
+  bullets: {
+    dur: 1.0,
+    draw(ctx, t, a, r, race) {
+      const h = animHorse(r, race, a.horseId);
+      if (!h) return;
+      for (let k = 0; k < 3; k++) {
+        const p = (t - 0.05 - k * 0.1) / 0.6;
+        if (p < 0 || p > 1) continue;
+        const bx = lerp(h.x + 300, h.x - 300, p), by = h.y + 2 + k * 6 - 6;
+        for (let j = 1; j <= 5; j++) {
+          ctx.strokeStyle = `rgba(255,255,255,${0.55 - j * 0.1})`;
+          ctx.lineWidth = 1.5;
+          ellipse(ctx, bx + j * 20, by, 2 + j * 1.5, 5 + j * 3);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#c9a227';
+        ellipse(ctx, bx, by, 8, 3.5);
+        ctx.fill();
+        ctx.fillStyle = '#fff3b0';
+        ellipse(ctx, bx - 2, by - 1, 3, 1.2);
+        ctx.fill();
+      }
+    },
+  },
+
+  // Rainbow trail and sparkles behind a fresh unicorn.
+  rainbow: {
+    dur: 2.4,
+    draw(ctx, t, a, r, race) {
+      const h = animHorse(r, race, a.horseId);
+      if (!h) return;
+      const grow = easeOut(clamp01(t / 0.4)), fade = clamp01((2.4 - t) / 0.5);
+      const len = 240 * grow;
+      ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#0a84ff', '#af52de'].forEach((c, k) => {
+        ctx.strokeStyle = c;
+        ctx.globalAlpha = 0.8 * fade;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        for (let d = 0; d <= len; d += 8) {
+          ctx.lineTo(h.x - 18 - d, h.y - 14 + k * 5 + Math.sin(d / 35 - r.time * 8) * 4);
+        }
+        ctx.stroke();
+      });
+      ctx.globalAlpha = 1;
+      for (let i = 0; i < 9; i++) {
+        const d = (i * 37 + r.time * 160) % 240;
+        if (d > len) continue;
+        emoji(ctx, '✨', h.x - 24 - d, h.y - 28 + ((i * 13) % 44), 10 + (i % 3) * 5, { alpha: fade * (1 - d / 240) });
+      }
+    },
+  },
+
+  // Three glowing copies of the horse running alongside.
+  clones: {
+    dur: 3,
+    draw(ctx, t, a, r, race) {
+      const h = animHorse(r, race, a.horseId);
+      if (!h) return;
+      const grow = easeOut(clamp01(t / 0.3)), fade = clamp01((3 - t) / 0.4);
+      const spots = [[36, -14], [-38, 13], [-70, -9]];
+      const glows = ['#4fd8ff', '#ff4fd8', '#ffe14d'];
+      spots.forEach(([ox, oy], k) => {
+        ctx.save();
+        ctx.shadowColor = glows[k];
+        ctx.shadowBlur = 16;
+        const x = h.x + ox * grow + Math.sin(r.time * 9 + k) * 3;
+        const y = h.y + oy * grow - Math.abs(Math.sin(r.time * 14 + k * 2)) * 5;
+        emoji(ctx, '🏇', x, y + 2, 42, { flip: true, alpha: (0.5 + 0.15 * Math.sin(r.time * 20 + k)) * fade });
+        ctx.restore();
+      });
+    },
+  },
+
+  // Shockwave rings and a stopping clock (the 'timestop' weather greys the world).
+  timestop: {
+    dur: 2.8,
+    draw(ctx, t, a, r, race) {
+      const h = animHorse(r, race, a.horseId);
+      if (!h) return;
+      for (let k = 0; k < 3; k++) {
+        const q = (t - k * 0.12) / 0.9;
+        if (q <= 0 || q >= 1) continue;
+        ctx.strokeStyle = `rgba(220,235,255,${(1 - q) * 0.9})`;
+        ctx.lineWidth = 2 + (1 - q) * 6;
+        ellipse(ctx, h.x, h.y, q * 650, q * 450);
+        ctx.stroke();
+      }
+      const pop = easeOut(clamp01(t / 0.25)) * clamp01((2.8 - t) / 0.3);
+      if (pop <= 0) return;
+      const cx = h.x, cy = h.y - 72;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(pop, pop);
+      ctx.fillStyle = '#fffbe8';
+      ctx.strokeStyle = '#222';
+      ctx.lineWidth = 3;
+      ellipse(ctx, 0, 0, 22, 22);
+      ctx.fill();
+      ctx.stroke();
+      for (let k = 0; k < 12; k++) {
+        const an = (k / 12) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(an) * 17, Math.sin(an) * 17);
+        ctx.lineTo(Math.cos(an) * 20, Math.sin(an) * 20);
+        ctx.stroke();
+      }
+      const hand = -Math.PI / 2 + Math.min(t, 0.35) * 14;
+      ctx.strokeStyle = '#d33';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(hand) * 16, Math.sin(hand) * 16);
+      ctx.stroke();
+      ctx.restore();
+    },
+  },
+
+  // A drone flies down, drops an energy drink, flies off.
+  drone: {
+    dur: 1.6,
+    draw(ctx, t, a, r, race) {
+      const h = animHorse(r, race, a.horseId);
+      if (!h) return;
+      let x, y;
+      if (t < 0.5) {
+        const e = easeOut(t / 0.5);
+        x = lerp(h.x + 200, h.x + 8, e); y = lerp(h.y - 260, h.y - 80, e);
+      } else if (t < 0.85) {
+        x = h.x + 8; y = h.y - 80 + Math.sin(r.time * 20) * 2;
+      } else {
+        const p = (t - 0.85) / 0.75;
+        x = h.x + 8 + p * p * 320; y = h.y - 80 - p * p * 260;
+      }
+      if (t < 0.5) emoji(ctx, '🥤', x, y + 20, 18);
+      else if (t < 0.8) {
+        const p = (t - 0.5) / 0.3;
+        emoji(ctx, '🥤', lerp(h.x + 8, h.x + 4, p), lerp(h.y - 60, h.y - 16, p * p), 18, { rot: p * 4 });
+      }
+      emoji(ctx, '🚁', x, y, 36, { flip: t > 0.85 });
+    },
+  },
+
+  // A giant cat peeks over the edge and swats the horse backwards.
+  paw: {
+    dur: 1.4,
+    draw(ctx, t, a, r, race) {
+      const h = animHorse(r, race, a.horseId);
+      if (!h) return;
+      const top = h.i < r.horses.length / 2;
+      const ey = edgeY(r, h.i);
+      const rise = t < 0.25 ? easeOut(t / 0.25) : t > 1.1 ? Math.max(0, 1 - (t - 1.1) / 0.3) : 1;
+      emoji(ctx, '😼', h.x + 80, top ? ey + 10 - 46 * rise : ey + 60 - 60 * rise, 110, { alpha: rise });
+      if (t < 0.3 || t > 0.9) return;
+      const out = t < 0.55 ? easeOut((t - 0.3) / 0.25) : 1 - (t - 0.55) / 0.35;
+      const sx = h.x + 140, sy = h.y + (top ? -80 : 80);
+      const px = lerp(sx, h.x - 30, out), py = lerp(sy, h.y - 4, out);
+      if (t < 0.6) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+        ctx.lineWidth = 3;
+        for (let k = 0; k < 3; k++) {
+          ctx.beginPath();
+          ctx.moveTo(px + 20 + k * 18, py + (top ? -1 : 1) * (8 + k * 10));
+          ctx.lineTo(px + 60 + k * 26, py + (top ? -1 : 1) * (26 + k * 16));
+          ctx.stroke();
+        }
+      }
+      emoji(ctx, '🐾', px, py, 52, { rot: -0.6 });
+    },
+  },
+
+  // Whole track: a herd of cows thundering from the infield into the stands.
+  stampede: {
+    dur: 2,
+    draw(ctx, t, a, r) {
+      for (let k = 0; k < 16; k++) {
+        const rng = seededRng(k + 5);
+        const start = rng() * 0.6;
+        const p = (t - start) / 1.1;
+        if (p < 0 || p > 1) continue;
+        const x = r.W * (0.08 + rng() * 0.84) + Math.sin(t * 20 + k) * 3;
+        const y = lerp(r.H + 30, r.STANDS - 40, p);
+        ctx.fillStyle = 'rgba(214,170,120,0.4)';
+        ellipse(ctx, x, y + 26, 22, 10);
+        ctx.fill();
+        emoji(ctx, '🐄', x, y - Math.abs(Math.sin(t * 25 + k)) * 7, 40, { flip: k % 2 === 0 });
       }
     },
   },
