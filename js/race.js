@@ -34,6 +34,7 @@ class Race {
     this.lastEventAt = -99;
     this.chaosPaused = false; // the game pauses chaos while the camera is busy with an event
     this.interactive = false; // true in the real game: players pick targets for choice events
+    this.hasChooser = () => true; // set by the game: does anyone back this horse (and so get to pick)?
     this.pendingChoice = null; // a choice the players are making; the race is paused meanwhile
     this.state = {};
     for (const h of horses) {
@@ -273,18 +274,37 @@ class Race {
 
   // Players pick target horses (backers of h choose). In the real game the race
   // pauses until they've picked; in the odds simulation it takes the horses
-  // furthest ahead, which is what people tend to do.
+  // furthest ahead, which is what people tend to do. If nobody backs h in the real
+  // game, fate picks: at random, but leaning towards the leaders (randomTargets).
   //   apply(targets) => { text, drink?, icon?, cine? }  drink can use who: 'targets'
   choose(h, { count, icon, prompt, verb = 'Go!', apply }) {
     if (!this.isRunning(h)) return;
     const options = this.active().filter((o) => o !== h);
     if (!options.length) return;
     const choice = { horse: h, count: Math.min(count, options.length), icon, prompt, verb, options, apply };
-    if (this.interactive) this.pendingChoice = choice;
-    else {
+    if (this.interactive && this.hasChooser(h)) this.pendingChoice = choice;
+    else if (this.interactive) {
+      choice.auto = true;
+      this.resolveChoice(choice, this.randomTargets(options, choice.count));
+    } else {
       const best = [...options].sort((a, b) => this.state[b.id].position - this.state[a.id].position);
       this.resolveChoice(choice, best.slice(0, choice.count));
     }
+  }
+
+  // count different horses at random, the leader weighted (1 + CHAOS.catchup) times
+  // as likely as the last-placed one (same curve as bad events in pickHorse).
+  randomTargets(options, count) {
+    const pos = options.map((h) => this.state[h.id].position);
+    const lo = Math.min(...pos), spread = Math.max(...pos) - lo;
+    const weight = (h) => 1 + CHAOS.catchup * (spread > 0.005 ? (this.state[h.id].position - lo) / spread : 0.5) ** 2;
+    const pool = [...options], picked = [];
+    while (picked.length < count && pool.length) {
+      const h = weightedPick(pool, weight, this.rng);
+      picked.push(h);
+      pool.splice(pool.indexOf(h), 1);
+    }
+    return picked;
   }
 
   resolveChoice(choice, targets) {
@@ -292,8 +312,10 @@ class Race {
     const res = choice.apply(targets);
     if (!res) return;
     this.log.push({
-      time: this.time, id: 'choice', icon: res.icon || choice.icon, text: res.text, drink: res.drink || null,
-      horse: choice.horse, other: targets[0] || null, targets, big: false, cine: res.cine || null, say: res.say || null,
+      time: this.time, id: 'choice', icon: res.icon || choice.icon, drink: res.drink || null,
+      text: choice.auto ? `🎲 Nobody backed ${choice.horse.name}, so fate picks: ${res.text}` : res.text,
+      horse: choice.horse, other: targets[0] || null, targets, big: false, cine: res.cine || null,
+      say: choice.auto && res.say ? `Nobody backed ${choice.horse.name}, so fate picks. ${res.say}` : res.say || null,
     });
   }
 

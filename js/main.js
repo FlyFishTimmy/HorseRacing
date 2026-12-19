@@ -259,6 +259,7 @@ function startRace() {
   Music.setIntensity(0);
   app.race = new Race(HORSES, RACE_EVENTS);
   app.race.interactive = true;
+  app.race.hasChooser = (h) => backersOf(h).length > 0;
   app.choosing = null;
   $('#choice').hidden = true;
   app.race.prerace(CHAOS.preraceMax);
@@ -415,10 +416,10 @@ function submitChoice(choice, targets) {
   phonesDirty();
 }
 
-// Who may pick for a choice: the horse's backers, or everyone if nobody backed it.
+// Who may pick for a choice: the horse's backers. (Unbacked horses never pause the
+// race: Race.choose picks at random, leaning towards the leaders.)
 function choosersOf(choice) {
-  const backers = backersOf(choice.horse);
-  return backers.length ? backers : app.players;
+  return backersOf(choice.horse);
 }
 
 function openChoice(choice) {
