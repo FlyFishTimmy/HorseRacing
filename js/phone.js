@@ -338,11 +338,15 @@ function showAlert() {
   const a = P.alerts[0];
   const el = $p('#alert');
   if (!a) return (el.hidden = true);
-  const give = a.kind === 'give';
+  // { drink, give } sips (older hosts sent { kind, sips }).
+  const drink = a.drink ?? (a.kind === 'drink' ? a.sips : 0);
+  const giveN = a.give ?? (a.kind === 'give' ? a.sips : 0);
+  const give = !drink;
   el.className = `ph-alert ${give ? 'give' : 'drink'}`;
   el.innerHTML = `
     <div class="ph-alert-icon">${a.icon || (give ? '🫵' : '🍺')}</div>
-    <div class="ph-alert-big">${give ? 'HAND OUT' : 'DRINK'} ${a.sips}</div>
+    <div class="ph-alert-big">${drink ? `DRINK ${drink}` : `HAND OUT ${giveN}`}</div>
+    ${drink && giveN ? `<div class="ph-alert-big ph-alert-also">+ HAND OUT ${giveN}</div>` : ''}
     <div class="ph-alert-text">${escP(a.text || '')}</div>
     <div class="ph-muted">Tap to close</div>`;
   el.hidden = false;

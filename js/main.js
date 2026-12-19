@@ -532,7 +532,8 @@ function drinkGroup(who, entry) {
 // Turns an event's drink specs into lines of text, and adds the sips to the tally.
 function resolveDrinks(entry) {
   const specs = [].concat(entry.drink || []);
-  return specs.map((spec) => {
+  const perPhone = new Map();   // player -> { drink, give }: one phone alert per event, however many lines hit them
+  const lines = specs.map((spec) => {
     const who = spec.who || 'backers';
     const group = drinkGroup(who, entry);
     if (!group.length) {
@@ -543,10 +544,14 @@ function resolveDrinks(entry) {
     const names = who === 'everyone' ? 'Everyone' : joinNames(group.map((p) => esc(p.name)));
     for (const p of group) {
       p[spec.kind === 'give' ? 'given' : 'drunk'] += spec.sips;
-      Online.send(p.id, { t: 'alert', kind: spec.kind, sips: spec.sips, icon: entry.icon || '⚡', text: entry.text });
+      const a = perPhone.get(p) || { drink: 0, give: 0 };
+      a[spec.kind === 'give' ? 'give' : 'drink'] += spec.sips;
+      perPhone.set(p, a);
     }
     return { kind: spec.kind, text: `${names} ${spec.kind === 'give' ? 'hand out' : 'drink'} ${plural(spec.sips, 'sip')}` };
   }).filter(Boolean);
+  for (const [p, a] of perPhone) Online.send(p.id, { t: 'alert', ...a, icon: entry.icon || '⚡', text: entry.text });
+  return lines;
 }
 
 function drinkLinesHtml(lines) {
@@ -668,7 +673,7 @@ function showResults() {
     if (r.kind === 'drink') p.drunk += r.sips;
     const finish = st.out ? st.out.label : `finished ${ordinal(order.indexOf(h) + 1)}`;
     app.lastResults[p.id] = { kind: r.kind, headline: r.headline, note: r.note, horse: h.name, finish, pts: gpRound?.[p.id]?.pts ?? null };
-    if (r.kind !== 'safe') Online.send(p.id, { t: 'alert', kind: r.kind, sips: r.sips, icon: r.kind === 'give' ? '🏆' : '🍺', text: `${h.name} ${finish}. ${r.note}` });
+    if (r.kind !== 'safe') Online.send(p.id, { t: 'alert', [r.kind]: r.sips, icon: r.kind === 'give' ? '🏆' : '🍺', text: `${h.name} ${finish}. ${r.note}` });
     return `
       <div class="payout ${r.kind}" style="--horse:${h.color}">
         <div class="po-name">${esc(p.name)}</div>
