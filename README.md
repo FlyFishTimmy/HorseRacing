@@ -66,10 +66,13 @@ A separate turn-based phone game at `bauble.html` (phones open `bauble-phone.htm
 Christmas "collector" slot. Players take turns: pick a stake (1-5) and SPIN. Four of the crew (Jonatan,
 Herman S, Herman O, Noah, Adrian, Simen, Filip, Sander, Victor and Jonas) are let loose on a grid of
 baubles, each hunting one colour, stepping to touching baubles of their colour while new ones snow in.
-❄️ grows the grid, 🎁 doubles a bandit's colour, three 🌟 start the Juleaften bonus (3 free spins on a
-big grid), 🍺 SKÅL makes everyone drink 1. The first 8 points pay nothing; after that the spinner hands
-out (points − 8) × stake ÷ 6 sips (max 20), otherwise they drink their stake. With stake 2 about half the
-turns win (typically 3 sips). Rules and odds are in `js/bauble-logic.js`; try it with `bauble.html?demo`.
+Specials: 🦌 Rudolph (wild, 3 points), ❄️ grid grows, 🎁 doubles a colour, 🧨 cracker blows up the 3×3
+around it, 🛷 Santa paints a row in the grabber's colour, 🍪 gingerbread makes a colour worth 1 more,
+three 🌟 start the Juleaften bonus (3 free spins, bandits at level 2), 🍺 SKÅL makes everyone drink 1.
+Bandits level up every 7 baubles (up to level 3). The first 15 points pay nothing; after that the spinner
+hands out (points − 15) × stake ÷ 10 sips (max 20), otherwise they drink their stake. With stake 2 about
+half the turns win (typically 3 sips) and a turn has about five special moments. Rules and odds are in
+`js/bauble-logic.js`; try it with `bauble.html?demo`.
 
 ## Putting it online
 

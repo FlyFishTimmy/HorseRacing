@@ -10,7 +10,7 @@ const DISPLAY_FONT = '"Luckiest Guy","Impact",sans-serif';
 const COLOR = Object.fromEntries(BAUBLE.colors.map((c) => [c.id, c]));
 
 // How long each kind of step takes to play (ms); long spins play faster.
-const STEP_MS = { init: 900, tick: 260, refill: 420, expand: 700, upgrade: 1000, star: 700, skal: 2000 };
+const STEP_MS = { init: 1500, tick: 560, refill: 800, expand: 1400, upgrade: 1500, star: 1300, skal: 2600, cracker: 1600, sleigh: 1900, cookie: 1500, level: 1400 };
 const RESULT_MS = 3800;
 
 // ---------- State ----------
@@ -130,7 +130,7 @@ function nextStep(now) {
     }
     return finishTurn();
   }
-  const long = spinData.steps.length > 50 ? 0.6 : spinData.steps.length > 30 ? 0.8 : 1;
+  const long = spinData.steps.length > 90 ? 0.7 : spinData.steps.length > 55 ? 0.85 : 1;
   B.stepAt = now;
   B.stepMs = STEP_MS[step.t] * long * B.speed;
   applyStep(step, now);
@@ -194,6 +194,13 @@ $('#bb-stake').addEventListener('click', (e) => {
   render();
 });
 
+// Points needed before the current stake hands out at least 1 sip.
+function pointsToWin() {
+  let p = B.points;
+  while (baublePayout(p, B.stake) === 0) p++;
+  return p;
+}
+
 // ---------- Board state as shown ----------
 function applyStep(step, now) {
   const V = B.V;
@@ -202,8 +209,8 @@ function applyStep(step, now) {
       B.V = {
         size: step.size,
         cells: step.grid.map((row) => row.map((x) => x && { sym: x, born: now - 1000 })),
-        bandits: step.bandits.map((b) => ({ ...b, fx: b.c, fy: b.r, tx: b.c, ty: b.r, got: 0, mult: 1 })),
-        stars: 0, pops: [], banner: null, bornAt: now,
+        bandits: step.bandits.map((b) => ({ ...b, fx: b.c, fy: b.r, tx: b.c, ty: b.r, got: 0, mult: 1, count: 0 })),
+        stars: 0, pops: [], banner: null, bornAt: now, blast: null, sleigh: null, shake: 0,
       };
       Music.sting('beep');
       break;
@@ -214,10 +221,64 @@ function applyStep(step, now) {
         const cell = V.cells[m.r][m.c];
         if (cell) V.pops.push({ sym: cell.sym, r: m.r, c: m.c, at: now, gain: m.gain, color: b.color });
         V.cells[m.r][m.c] = null;
-        if (m.gain) { B.points += m.gain; b.got += m.gain; }
+        if (m.gain) { B.points += m.gain; b.got += m.gain; b.count++; }
+        if (m.special === 'wild') {
+          V.banner = { text: `🦌 RUDOLPH! +${m.gain} TO ${b.name.toUpperCase()}`, color: '#ffb3a8', at: now };
+          Music.sting('coins');
+        }
       }
       liveDirty();
       break;
+    case 'cracker': {
+      const b = V.bandits[step.i];
+      V.blast = { r: step.r, c: step.c, at: now };
+      V.shake = 1;
+      for (const [r, c, gain, bi] of step.hits) {
+        const cell = V.cells[r][c];
+        if (cell) V.pops.push({ sym: cell.sym, r, c, at: now, gain, color: bi >= 0 ? V.bandits[bi].color : null });
+        V.cells[r][c] = null;
+        if (bi >= 0) { B.points += gain; V.bandits[bi].got += gain; V.bandits[bi].count++; }
+      }
+      const total = step.hits.reduce((t, h) => t + h[2], 0);
+      V.banner = { text: `🧨 CRACKER! +${total}`, color: '#ffb35c', at: now };
+      Music.sting('boom');
+      Commentator.say(`${b.name} pulls a Christmas cracker! Boom!`, 'event', { maxAge: 2500 });
+      liveDirty();
+      break;
+    }
+    case 'sleigh': {
+      const b = V.bandits[step.i];
+      V.sleigh = { row: step.row, at: now, color: b.color };
+      const n = V.size;
+      for (const [r, c, sym] of step.cells) {
+        const cell = V.cells[r][c];
+        V.cells[r][c] = { sym, born: cell?.born ?? now, prev: cell?.sym.color, paintAt: now + 300 + (c / n) * 1200 };
+      }
+      V.banner = { text: `🛷 SANTA PAINTS A ROW ${COLOR[b.color].name.toUpperCase()}!`, color: COLOR[b.color].light, at: now };
+      Music.sting('fanfare');
+      Commentator.say(`Santa's sleigh! A whole row turns ${COLOR[b.color].name} for ${b.name}!`, 'event', { maxAge: 3000 });
+      break;
+    }
+    case 'cookie': {
+      const b = V.bandits[step.i];
+      for (const [r, c, sym] of step.cells) {
+        const cell = V.cells[r][c];
+        V.cells[r][c] = { sym, born: cell?.born ?? now, glowAt: now };
+      }
+      V.banner = { text: `🍪 GINGERBREAD! ${COLOR[step.color].name.toUpperCase()} +1`, color: COLOR[step.color].light, at: now };
+      Music.sting('coins');
+      Commentator.say(`Gingerbread! Every ${COLOR[step.color].name} bauble is worth one more!`, 'event', { maxAge: 3000 });
+      break;
+    }
+    case 'level': {
+      const b = V.bandits[step.i];
+      b.level = step.level;
+      b.levelAt = now;
+      V.banner = { text: `⬆️ ${b.name.toUpperCase()} LEVEL ${step.level}!`, color: COLOR[b.color].light, at: now };
+      Music.sting('fanfare');
+      Commentator.say(`${b.name} levels up! ${COLOR[b.color].name} baubles now count ${step.level} times!`, 'event', { maxAge: 3000 });
+      break;
+    }
     case 'refill':
     case 'expand':
       for (const [r, c, sym] of step.cells) V.cells[r][c] = { sym, born: now + Math.random() * 120 };
@@ -530,7 +591,12 @@ function draw(now) {
 
   const V = B.V;
   const p = current();
-  // Board
+  // Board (shakes when a cracker goes off)
+  ctx.save();
+  if (V?.shake > 0) {
+    V.shake = Math.max(0, V.shake - 0.04);
+    ctx.translate((Math.random() - 0.5) * 14 * V.shake, (Math.random() - 0.5) * 14 * V.shake);
+  }
   ctx.fillStyle = 'rgba(255,255,255,0.06)';
   roundRect(BOARD.x - 10, BOARD.y - 10, BOARD.size + 20, BOARD.size + 20, 18);
   ctx.fill();
@@ -550,7 +616,23 @@ function draw(now) {
       const a = Math.max(0, Math.min(1, (now - cell.born) / 150 + 0.2));
       if (cell.sym.kind === 'bauble') {
         const b = V.bandits.find((x) => x.color === cell.sym.color);
-        drawBauble(cx(c), y + cs * 0.06, cs * 0.3, cell.sym.color, cell.sym.value * (b?.mult || 1), a);
+        const painting = cell.paintAt && now < cell.paintAt;
+        const color = painting ? cell.prev : cell.sym.color;
+        const owner = V.bandits.find((x) => x.color === color);
+        const glow = cell.glowAt ? Math.max(0, 1 - (now - cell.glowAt) / 900) : 0;
+        if (glow) {
+          ctx.fillStyle = `rgba(255,224,138,${glow * 0.6})`;
+          ctx.beginPath(); ctx.arc(cx(c), y, cs * 0.46, 0, Math.PI * 2); ctx.fill();
+        }
+        if (cell.paintAt && !painting && now - cell.paintAt < 400) {
+          ctx.fillStyle = `rgba(255,255,255,${0.7 * (1 - (now - cell.paintAt) / 400)})`;
+          ctx.beginPath(); ctx.arc(cx(c), y, cs * 0.44, 0, Math.PI * 2); ctx.fill();
+        }
+        drawBauble(cx(c), y + cs * 0.06, cs * 0.3, color, cell.sym.value * (owner ? owner.level * owner.mult : 1), a, 1 + glow * 0.25);
+      } else if (cell.sym.kind === 'wild') {
+        ctx.fillStyle = `hsla(${(time * 120 + r * 40 + c * 40) % 360},90%,60%,0.55)`;
+        ctx.beginPath(); ctx.arc(cx(c), y, cs * 0.36, 0, Math.PI * 2); ctx.fill();
+        emoji('🦌', cx(c), y, cs * 0.5, a);
       } else {
         emoji(SPECIAL_ICON[cell.sym.kind], cx(c), y, cs * 0.55 * (1 + 0.06 * Math.sin(time * 4 + r + c)), a);
       }
@@ -559,9 +641,32 @@ function draw(now) {
     V.pops = V.pops.filter((pp) => now - pp.at < 900);
     for (const pp of V.pops) {
       const t = (now - pp.at) / 900;
-      if (pp.sym.kind === 'bauble') drawBauble(cx(pp.c), cy(pp.r), cs * 0.3, pp.sym.color, 0, 1 - t * 1.6, 1 + t);
+      if (pp.sym.kind === 'bauble' && pp.sym.color) drawBauble(cx(pp.c), cy(pp.r) - t * 12, cs * 0.3, pp.sym.color, 0, Math.max(0, 1 - t * 2), 1 + t * 0.35);
       else emoji(SPECIAL_ICON[pp.sym.kind], cx(pp.c), cy(pp.r) - t * 30, cs * 0.55 * (1 + t), 1 - t);
-      if (pp.gain) text(`+${pp.gain}`, cx(pp.c), cy(pp.r) - 10 - t * 34, 22, COLOR[pp.color].light);
+      if (pp.gain) text(`+${pp.gain}`, cx(pp.c), cy(pp.r) - 10 - t * 34, 22, COLOR[pp.color]?.light || '#fff');
+    }
+    // Cracker blast
+    if (V.blast && now - V.blast.at < 900) {
+      const t = (now - V.blast.at) / 900;
+      const bx = cx(V.blast.c), by = cy(V.blast.r);
+      ctx.fillStyle = `rgba(255,190,80,${0.55 * (1 - t)})`;
+      ctx.beginPath(); ctx.arc(bx, by, cs * (0.5 + t * 1.3), 0, Math.PI * 2); ctx.fill();
+      for (let k = 0; k < 10; k++) {
+        const a2 = (k / 10) * Math.PI * 2;
+        emoji(k % 2 ? '✨' : '💥', bx + Math.cos(a2) * cs * 1.3 * t, by + Math.sin(a2) * cs * 1.3 * t, cs * 0.4 * (1 - t * 0.5), 1 - t);
+      }
+    }
+    // Santa's sleigh flying over a row
+    if (V.sleigh && now - V.sleigh.at < 1800) {
+      const t = (now - V.sleigh.at) / 1500;
+      const sx = BOARD.x - 80 + t * (BOARD.size + 160);
+      const sy = cy(V.sleigh.row) - cs * 0.55 + Math.sin(t * 10) * 4;
+      ctx.fillStyle = COLOR[V.sleigh.color].light + '55';
+      ctx.fillRect(BOARD.x, cy(V.sleigh.row) - cs / 2, Math.max(0, Math.min(BOARD.size, sx - BOARD.x)), cs);
+      for (let k = 1; k < 6; k++) emoji('✨', sx - k * 26, sy + Math.sin(k + time * 9) * 8, 14, 1 - k / 6);
+      emoji('🦌', sx + 58, sy, cs * 0.5);
+      emoji('🛷', sx, sy, cs * 0.6);
+      emoji('🎅', sx - 2, sy - cs * 0.28, cs * 0.42);
     }
     // Bandits
     const k = ease((now - B.stepAt) / Math.max(60, B.stepMs * 0.85));
@@ -580,6 +685,17 @@ function draw(now) {
       ctx.stroke();
       emoji(b.face, x, y + rad * 0.06, rad * 1.25);
       drawHat(x - rad * 0.02, y - rad * 0.5, rad / 24);
+      if (b.levelAt && now - b.levelAt < 1000) {
+        const t = (now - b.levelAt) / 1000;
+        ctx.strokeStyle = `rgba(255,224,138,${1 - t})`;
+        ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.arc(x, y, rad * (1 + t), 0, Math.PI * 2); ctx.stroke();
+      }
+      if (b.level > 1) {
+        ctx.fillStyle = '#ffc83d';
+        ctx.beginPath(); ctx.arc(x + rad * 0.78, y + rad * 0.5, rad * 0.32, 0, Math.PI * 2); ctx.fill();
+        text(String(b.level), x + rad * 0.78, y + rad * 0.52, rad * 0.42, '#3a2500');
+      }
       ctx.font = `${Math.max(10, Math.round(cs * 0.17))}px ${DISPLAY_FONT}`;
       const w = ctx.measureText(b.name).width + 10;
       ctx.fillStyle = 'rgba(10,15,25,0.85)';
@@ -590,6 +706,7 @@ function draw(now) {
   } else {
     emoji('🎁', BOARD.x + BOARD.size / 2, BOARD.y + BOARD.size / 2 - 30, 110);
   }
+  ctx.restore();
 
   // Side panel
   const px = 560, pw = 370;
@@ -609,7 +726,7 @@ function draw(now) {
     text(String(B.points), px + pw / 2, 196, 64, '#fff');
     text('POINTS', px + pw / 2, 236, 18, 'rgba(255,255,255,0.6)');
     const sips = baublePayout(B.points, B.stake);
-    text(sips > 0 ? `HAND OUT ${sips}` : `${Math.max(0, BAUBLE.freePoints + 1 - B.points)} more to win`, px + pw / 2, 270, 24, sips > 0 ? '#7dffb0' : '#ff9f9f');
+    text(sips > 0 ? `HAND OUT ${sips}` : `${pointsToWin() - B.points} more to win`, px + pw / 2, 270, 24, sips > 0 ? '#7dffb0' : '#ff9f9f');
     // Stars
     for (let i = 0; i < BAUBLE.starsForBonus; i++) {
       emoji('⭐', px + pw / 2 + (i - 1) * 40, 310, 28, B.spinIdx > 0 || i < V.stars ? 1 : 0.2);
@@ -625,8 +742,17 @@ function draw(now) {
       ctx.arc(px + 38, y, 13, 0, Math.PI * 2);
       ctx.fill();
       emoji(b.face, px + 38, y + 1, 18);
-      text(b.name, px + 60, y + 1, 18, '#fff', 'left');
-      if (b.mult > 1) text(`×${b.mult}`, px + pw - 90, y + 1, 18, COLOR[b.color].light, 'right');
+      text(b.name, px + 60, y - 4, 17, '#fff', 'left');
+      // progress to the next level
+      const per = BAUBLE.levelEvery;
+      const prog = b.level >= BAUBLE.maxLevel ? 1 : Math.min(1, (b.count - per * (b.level - 1)) / per);
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      roundRect(px + 60, y + 9, 120, 5, 2.5); ctx.fill();
+      ctx.fillStyle = COLOR[b.color].light;
+      roundRect(px + 60, y + 9, 120 * Math.max(0, prog), 5, 2.5); ctx.fill();
+      text(`Lv${b.level}`, px + 190, y + 11, 12, 'rgba(255,255,255,0.7)', 'left');
+      const mult = b.level * b.mult;
+      if (mult > 1) text(`×${mult}`, px + pw - 80, y + 1, 18, COLOR[b.color].light, 'right');
       text(String(b.got), px + pw - 30, y + 1, 20, COLOR[b.color].light, 'right');
     });
   }
@@ -637,7 +763,7 @@ function draw(now) {
     if (t < (V.banner.big ? 2.2 : 1.4)) {
       const sc = 1 + Math.max(0, 0.4 - t) * 1.2;
       ctx.save();
-      ctx.translate(BOARD.x + BOARD.size / 2, BOARD.y + BOARD.size / 2);
+      ctx.translate(BOARD.x + BOARD.size / 2, BOARD.y + 44);
       ctx.scale(sc, sc);
       ctx.font = `${V.banner.big ? 34 : 28}px ${DISPLAY_FONT}`;
       const w = ctx.measureText(V.banner.text).width + 40;

@@ -1,14 +1,21 @@
 // Bauble Bandits: the rules, with no drawing or DOM (so they can be simulated and tuned).
 //
-// A spin: a square grid of baubles in six colours (plus a few specials). Four bandits
-// (picked from the crew) each hunt one colour. They land on the grid and, in turns,
-// step onto a touching bauble of their colour, grabbing its points. When nobody can
-// move, the empty spots refill with new baubles and the grab goes on, until nobody can
-// move after a refill (or the refill limit is reached).
+// A spin: a square grid of baubles in six colours (plus specials). Four bandits (picked
+// from the crew) each hunt one colour. They land on the grid and, in turns, step onto a
+// touching bauble of their colour, grabbing its points. When nobody can move, the empty
+// spots refill with new baubles and the grab goes on, until nobody can move after a
+// refill (or the refill limit is reached).
 //
-// Specials anyone can grab: ❄️ grows the grid by one row and column, 🎁 doubles the
-// points of that bandit's colour for the rest of the spin, 🌟 three of them start the
-// Juleaften bonus (free spins on a big grid), 🍺 SKÅL: everyone at the table drinks 1.
+// Specials anyone can grab:
+//   🦌 Rudolph: a wild bauble worth 3 to whoever grabs it
+//   ❄️ the grid grows by one row and column
+//   🎁 doubles the points of that bandit's colour for the rest of the spin
+//   🧨 Christmas cracker: blows up the 3×3 around it; every bandit gets their colour's baubles in the blast
+//   🛷 Santa's sleigh flies over a row and paints every bauble in it the grabber's colour
+//   🍪 gingerbread: every bauble of the grabber's colour on the board is worth 1 more
+//   🌟 three of them start the Juleaften bonus (free spins on a big grid, everyone levelled up)
+//   🍺 SKÅL: everyone at the table drinks 1
+// Bandits also level up: every few baubles grabbed, their colour is worth one step more.
 //
 // spinBaubles() returns the whole spin as a list of steps for the big screen to play back.
 
@@ -30,12 +37,15 @@ const BAUBLE = {
     { id: 'purple', name: 'purple', fill: '#8e44c9', light: '#d6a6ff' },
   ],
   values: [[1, 70], [2, 22], [3, 8]],       // bauble points and their weights
-  specials: { snow: 0.03, gift: 0.025, star: 0.025, skal: 0.003 },  // chance per new cell
+  // chance per new cell
+  specials: { wild: 0.03, snow: 0.028, gift: 0.018, cracker: 0.02, sleigh: 0.012, cookie: 0.014, star: 0.02, skal: 0.0025 },
+  wildValue: 3,
+  levelEvery: 7,       // baubles a bandit grabs to level up
+  maxLevel: 3,
+  bonusLevel: 2,       // bandits start the bonus spins at this level
   maxRefills: 8,
-  freePoints: 8,       // the first points of a turn pay nothing
-  pointsPerSip: 6,     // sips handed out = floor((points − freePoints) × stake / pointsPerSip)
-                       // With these settings and stake 2: about half the turns win (typically
-                       // 3 sips to hand out), 1 turn in 20 gets the bonus, 1 in 9 a SKÅL.
+  freePoints: 15,      // the first points of a turn pay nothing
+  pointsPerSip: 10,    // sips handed out = floor((points − freePoints) × stake / pointsPerSip)
   maxPayout: 20,
   starsForBonus: 3,
   bonusSpins: 3,
@@ -56,7 +66,7 @@ const BANDITS = [
   { id: 'jonas', name: 'Jonas', face: '👱🏻‍♂️' },
 ];
 
-const SPECIAL_ICON = { snow: '❄️', gift: '🎁', star: '🌟', skal: '🍺' };
+const SPECIAL_ICON = { wild: '🦌', snow: '❄️', gift: '🎁', cracker: '🧨', sleigh: '🛷', cookie: '🍪', star: '🌟', skal: '🍺' };
 
 function pickWeighted(pairs, rng) {
   const total = pairs.reduce((s, [, w]) => s + w, 0);
@@ -85,14 +95,18 @@ function randomSymbol(rng) {
 
 // One spin. size: starting grid size. Returns { steps, points, stars, skals, size }.
 // Steps (played back in order):
-//   init    { size, grid, bandits: [{ id, name, face, color, r, c }] }
+//   init    { size, grid, bandits: [{ id, name, face, color, r, c, level }] }
 //   tick    { moves: [{ i, r, c, gain, special }] }   bandits stepping at the same time
-//   expand  { size, cells: [[r, c, symbol]] }          ❄️ grew the grid
+//   expand  { i, size, cells: [[r, c, symbol]] }       ❄️ grew the grid
 //   upgrade { i, color, mult }                         🎁 doubled a colour
+//   cracker { i, r, c, hits: [[r, c, gain, bandit]] }  🧨 blast (bandit −1: nobody's)
+//   sleigh  { i, row, cells: [[r, c, symbol]] }        🛷 repainted row
+//   cookie  { i, color, cells: [[r, c, symbol]] }      🍪 upgraded baubles
+//   level   { i, level }                               a bandit levelled up
 //   star    { stars }                                  🌟 collected
 //   skal    {}                                         🍺 everyone drinks
 //   refill  { cells: [[r, c, symbol]] }
-function spinBaubles(rng = Math.random, size = BAUBLE.startSize, { stars = 0 } = {}) {
+function spinBaubles(rng = Math.random, size = BAUBLE.startSize, { stars = 0, level = 1 } = {}) {
   const steps = [];
   let n = size;
   const grid = Array.from({ length: BAUBLE.maxSize }, () => Array(BAUBLE.maxSize).fill(null));
@@ -101,15 +115,16 @@ function spinBaubles(rng = Math.random, size = BAUBLE.startSize, { stars = 0 } =
   const colors = shuffled(BAUBLE.colors.slice(0, BAUBLE.colorCount).map((x) => x.id), rng).slice(0, BAUBLE.bandits);
   const crew = shuffled(BANDITS, rng).slice(0, BAUBLE.bandits);
   const spots = shuffled(Array.from({ length: n * n }, (_, k) => [Math.floor(k / n), k % n]), rng).slice(0, BAUBLE.bandits);
-  const bandits = crew.map((b, i) => ({ ...b, color: colors[i], r: spots[i][0], c: spots[i][1], got: 0 }));
+  const bandits = crew.map((b, i) => ({ ...b, color: colors[i], r: spots[i][0], c: spots[i][1], got: 0, count: 0, level, gift: 1 }));
   for (const b of bandits) grid[b.r][b.c] = null;   // they land on (and squash) whatever was there
-  const mult = Object.fromEntries(colors.map((c) => [c, 1]));
+  const worth = (b) => b.level * b.gift;            // points multiplier of a bandit's colour
+  const owner = (color) => bandits.findIndex((b) => b.color === color);
   let points = 0, skals = 0;
   steps.push({ t: 'init', size: n, grid: grid.map((row) => row.map((x) => x && { ...x })), bandits: bandits.map((b) => ({ ...b })) });
 
   const occupied = (r, c) => bandits.some((b) => b.r === r && b.c === c);
+  const dirs = BAUBLE.diagonal ? [[-1, 0], [0, 1], [1, 0], [0, -1], [-1, -1], [-1, 1], [1, 1], [1, -1]] : [[-1, 0], [0, 1], [1, 0], [0, -1]];
   const target = (b) => {
-    const dirs = BAUBLE.diagonal ? [[-1, 0], [0, 1], [1, 0], [0, -1], [-1, -1], [-1, 1], [1, 1], [1, -1]] : [[-1, 0], [0, 1], [1, 0], [0, -1]];
     for (const [dr, dc] of shuffled(dirs, rng)) {
       const r = b.r + dr, c = b.c + dc;
       if (r < 0 || c < 0 || r >= n || c >= n || occupied(r, c)) continue;
@@ -117,6 +132,17 @@ function spinBaubles(rng = Math.random, size = BAUBLE.startSize, { stars = 0 } =
       if (x && (x.kind !== 'bauble' || x.color === b.color)) return [r, c];
     }
     return null;
+  };
+  // Credit a bandit with baubles; returns the steps for any level-ups.
+  const credit = (i, gain, baubles, out) => {
+    const b = bandits[i];
+    points += gain;
+    b.got += gain;
+    b.count += baubles;
+    while (b.level < BAUBLE.maxLevel && b.count >= BAUBLE.levelEvery * b.level) {
+      b.level++;
+      out.push({ t: 'level', i, level: b.level });
+    }
   };
 
   for (let refills = 0; ; refills++) {
@@ -133,23 +159,53 @@ function spinBaubles(rng = Math.random, size = BAUBLE.startSize, { stars = 0 } =
         grid[r][c] = null;
         b.r = r; b.c = c;
         let gain = 0;
-        if (x.kind === 'bauble') {
-          gain = x.value * mult[b.color];
-          points += gain;
-          b.got += gain;
-        } else if (x.kind === 'snow' && n < BAUBLE.maxSize) {
+        const levelUps = [];
+        if (x.kind === 'bauble' || x.kind === 'wild') {
+          gain = (x.kind === 'wild' ? BAUBLE.wildValue : x.value) * worth(b);
+          credit(i, gain, 1, levelUps);
+        }
+        moves.push({ i, r, c, gain, special: x.kind === 'bauble' ? null : x.kind });
+        after.push(...levelUps);
+        if (x.kind === 'snow' && n < BAUBLE.maxSize) {
           const cells = [];
           for (let k = 0; k <= n; k++) {
             grid[n][k] = randomSymbol(rng); cells.push([n, k, grid[n][k]]);
             if (k < n) { grid[k][n] = randomSymbol(rng); cells.push([k, n, grid[k][n]]); }
           }
           n++;
-          after.push({ t: 'expand', size: n, cells });
-          moves.push({ i, r, c, gain: 0, special: 'snow' });
-          break;   // the others wait until the bigger grid is shown
+          after.push({ t: 'expand', i, size: n, cells });
         } else if (x.kind === 'gift') {
-          mult[b.color] = Math.min(4, mult[b.color] * 2);
-          after.push({ t: 'upgrade', i, color: b.color, mult: mult[b.color] });
+          b.gift = Math.min(4, b.gift * 2);
+          after.push({ t: 'upgrade', i, color: b.color, mult: b.gift });
+        } else if (x.kind === 'cracker') {
+          const hits = [];
+          const ups = [];
+          for (const [dr, dc] of [[0, 0], ...dirs]) {
+            const rr = r + dr, cc = c + dc;
+            const y = rr >= 0 && cc >= 0 && rr < n && cc < n ? grid[rr][cc] : null;
+            if (!y || (y.kind !== 'bauble' && y.kind !== 'wild')) continue;   // specials survive the blast
+            const bi = y.kind === 'wild' ? i : owner(y.color);
+            const g = bi < 0 ? 0 : (y.kind === 'wild' ? BAUBLE.wildValue : y.value) * worth(bandits[bi]);
+            if (bi >= 0) credit(bi, g, 1, ups);
+            grid[rr][cc] = null;
+            hits.push([rr, cc, g, bi]);
+          }
+          after.push({ t: 'cracker', i, r, c, hits }, ...ups);
+        } else if (x.kind === 'sleigh') {
+          const row = Math.floor(rng() * n);
+          const cells = [];
+          for (let cc = 0; cc < n; cc++) {
+            const y = grid[row][cc];
+            if (y && y.kind === 'bauble' && y.color !== b.color) { y.color = b.color; cells.push([row, cc, { ...y }]); }
+          }
+          after.push({ t: 'sleigh', i, row, cells });
+        } else if (x.kind === 'cookie') {
+          const cells = [];
+          for (let rr = 0; rr < n; rr++) for (let cc = 0; cc < n; cc++) {
+            const y = grid[rr][cc];
+            if (y && y.kind === 'bauble' && y.color === b.color) { y.value++; cells.push([rr, cc, { ...y }]); }
+          }
+          after.push({ t: 'cookie', i, color: b.color, cells });
         } else if (x.kind === 'star') {
           stars++;
           after.push({ t: 'star', stars });
@@ -157,7 +213,9 @@ function spinBaubles(rng = Math.random, size = BAUBLE.startSize, { stars = 0 } =
           skals++;
           after.push({ t: 'skal' });
         }
-        moves.push({ i, r, c, gain, special: x.kind === 'bauble' ? null : x.kind });
+        // A special that changes the board ends this round of steps, so the others
+        // only move once the change has been shown.
+        if (['snow', 'cracker', 'sleigh', 'cookie'].includes(x.kind)) break;
       }
       if (!moves.length) break;
       steps.push({ t: 'tick', moves });
@@ -181,7 +239,7 @@ function playTurn(rng = Math.random) {
   let bonus = false;
   if (spins[0].stars >= BAUBLE.starsForBonus) {
     bonus = true;
-    for (let k = 0; k < BAUBLE.bonusSpins; k++) spins.push(spinBaubles(rng, BAUBLE.bonusSize, { stars: -99 }));
+    for (let k = 0; k < BAUBLE.bonusSpins; k++) spins.push(spinBaubles(rng, BAUBLE.bonusSize, { stars: -99, level: BAUBLE.bonusLevel }));
   }
   const points = spins.reduce((s, x) => s + x.points, 0);
   const skals = spins.reduce((s, x) => s + x.skals, 0);
