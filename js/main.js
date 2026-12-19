@@ -1119,6 +1119,10 @@ try {
   if (saved !== null) { setChaosLevel(saved); updateOdds(); }
 } catch { /* ignore */ }
 renderChaos();
+// Christmas lights across the top of the lobby.
+for (const el of document.querySelectorAll('.xmas-lights')) {
+  el.innerHTML = Array.from({ length: 36 }, (_, i) => `<i style="--d:${(i * 0.37) % 1.5}s"></i>`).join('');
+}
 Music.init();
 Commentator.init();
 renderVoiceBtn();

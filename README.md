@@ -23,8 +23,9 @@ race, 7 is the classic default, 10 is total chaos. Odds are recalculated for the
 `CHAOS_LEVELS` in `js/events.js`.
 
 **Christmas track:** snow, candy-cane rails, string lights, wreath markers, a Santa-hat crowd and reindeer
-horses (antlers, red noses, Santa-hat jockeys). Add `?theme=classic` to the URL for the old dirt track; the
-switch is `TRACK_THEME` at the top of `js/render.js`.
+horses (antlers, red noses, Santa-hat jockeys). The lobby gets snow, lights, a Santa hat and a
+"Julebord 2027" ribbon. Add `?theme=classic` to the URL for the old look; the track's switch is `TRACK_THEME`
+at the top of `js/render.js`, the pages' is the small script at the top of `index.html`.
 
 **Commentator:** a race caller reads the action aloud with the browser's built-in speech. The 🔊 button
 (bottom right) cycles on / non-stop / big moments only / off; **M** mutes. Lines and voices are in `js/voice.js`,

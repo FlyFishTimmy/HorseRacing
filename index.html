@@ -10,15 +10,33 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <script>
+    // Christmas look for the pages (the track has its own switch in js/render.js); ?theme=classic turns it off.
+    if (!/[?&]theme=classic\b/.test(location.search)) {
+      document.body.classList.add('xmas');
+      document.title = 'Derby Drinks · Julebord 2027';
+    }
+  </script>
 
   <button id="music-btn" class="voice-btn music-btn" title="Music" hidden>🎵</button>
   <button id="voice-btn" class="voice-btn" title="Commentator" hidden>🔊</button>
 
   <!-- ============ LOBBY ============ -->
   <section id="screen-lobby" class="screen lobby">
+    <div class="xmas-lights xmas-only" aria-hidden="true"></div>
     <div class="logo">
+      <span class="logo-trees xmas-only" aria-hidden="true">🎄</span>
       <span class="logo-horse">🏇</span>
-      <h1>Derby<br>Drinks</h1>
+      <span class="logo-trees xmas-only" aria-hidden="true">🎄</span>
+      <h1>
+        <svg class="title-hat xmas-only" viewBox="-30 -40 64 52" aria-hidden="true">
+          <path d="M-21.6 0 Q-6 -46 27 -26 L20.4 0 Z" fill="#d42a20"/>
+          <path d="M-8 -14 Q0 -36 20 -27" stroke="#ff6a5c" stroke-width="3" fill="none" opacity="0.6"/>
+          <rect x="-25" y="-5" width="50" height="13" rx="6.5" fill="#fff"/>
+          <circle cx="27.6" cy="-26" r="8.4" fill="#fff"/>
+        </svg>Derby<br>Drinks
+      </h1>
+      <div class="julebord xmas-only">🎄 Julebord 2027 🎄</div>
       <p class="tagline">Bet sips · Watch 'em run · Drink accordingly</p>
     </div>
     <div class="panel lobby-panel">

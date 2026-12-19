@@ -525,3 +525,80 @@ input:focus { border-color: var(--gold); }
 .chaos-level input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--gold); border: 3px solid #3a2500; }
 .chaos-level b { font-family: var(--display); font-size: 1.6rem; color: var(--gold); min-width: 2ch; text-align: center; }
 .chaos-word { font-family: var(--display); letter-spacing: 0.04em; color: var(--muted); min-width: 9ch; }
+
+/* ================= Christmas pages (body.xmas) ================= */
+.xmas-only { display: none !important; }
+body.xmas .xmas-only { display: revert !important; }
+body.xmas {
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(212, 42, 32, 0.28), transparent 55%),
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.018) 0 18px, transparent 18px 36px),
+    radial-gradient(ellipse at 50% 120%, #14503a, transparent 60%),
+    linear-gradient(#0c2a22, #04110c);
+  background-attachment: fixed;
+}
+/* Falling snow over the lobby (two layers at different speeds). */
+body.xmas #screen-lobby::before, body.xmas #screen-lobby::after {
+  content: ''; position: fixed; inset: -300px 0 0; pointer-events: none; z-index: 5;
+  background-image:
+    radial-gradient(2px 2px at 20px 40px, #fff 50%, transparent 52%),
+    radial-gradient(2px 2px at 90px 140px, #fff 50%, transparent 52%),
+    radial-gradient(1.5px 1.5px at 160px 70px, #fff 50%, transparent 52%),
+    radial-gradient(2px 2px at 230px 210px, #fff 50%, transparent 52%),
+    radial-gradient(1.5px 1.5px at 280px 20px, #fff 50%, transparent 52%);
+  background-size: 300px 300px;
+  opacity: 0.55;
+  animation: xmas-snow 16s linear infinite;
+}
+body.xmas #screen-lobby::after {
+  background-size: 460px 460px;
+  filter: blur(0.6px);
+  opacity: 0.8;
+  transform: scale(1.6);
+  animation-duration: 11s;
+}
+@keyframes xmas-snow { to { background-position: 40px 300px, -30px 300px, 20px 300px, -10px 300px, 30px 300px; } }
+@media (prefers-reduced-motion: reduce) { body.xmas #screen-lobby::before, body.xmas #screen-lobby::after { animation: none; } }
+
+/* String of lights along the top of the page. */
+body.xmas .xmas-lights {
+  position: fixed; top: 0; left: 0; right: 0; height: 34px; z-index: 6; pointer-events: none;
+  display: flex !important; justify-content: space-between; padding: 0 1vw;
+  background: radial-gradient(ellipse 30px 14px at 50% 0, transparent 92%, #123018 94%, transparent 100%) 0 -6px / calc(100% / 18) 24px repeat-x;
+}
+.xmas-lights i {
+  width: 9px; height: 13px; margin-top: 10px; border-radius: 50% 50% 45% 45%;
+  background: var(--c, #ff3b30); box-shadow: 0 0 10px 2px var(--c, #ff3b30);
+  animation: xmas-blink 1.5s steps(1) infinite; animation-delay: var(--d);
+}
+.xmas-lights i:nth-child(5n + 1) { --c: #ff3b30; }
+.xmas-lights i:nth-child(5n + 2) { --c: #ffd60a; }
+.xmas-lights i:nth-child(5n + 3) { --c: #34c759; }
+.xmas-lights i:nth-child(5n + 4) { --c: #0a84ff; }
+.xmas-lights i:nth-child(5n + 5) { --c: #ff9f0a; }
+.xmas-lights i:nth-child(even) { margin-top: 15px; }
+@keyframes xmas-blink { 66% { background: #3a3a3a; box-shadow: none; } }
+
+/* Title: Santa hat, trees, Julebord ribbon. */
+body.xmas .logo h1 { position: relative; }
+.title-hat { position: absolute; width: 0.95em; left: -0.42em; top: -0.5em; transform: rotate(-22deg); filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.4)); }
+.logo-trees { font-size: 3rem; vertical-align: bottom; margin: 0 0.4rem; filter: drop-shadow(0 6px 6px rgba(0, 0, 0, 0.4)); }
+.julebord {
+  position: relative; width: fit-content; margin: 1.1rem auto 0; padding: 0.45rem 1.4rem 0.3rem;
+  font-family: var(--display); font-size: clamp(1.3rem, 4vw, 1.9rem); letter-spacing: 0.06em;
+  color: #ffd76a; background: linear-gradient(#c62a20, #9c1d16); border-radius: 6px;
+  box-shadow: 0 5px 0 #6d120d, 0 10px 20px rgba(0, 0, 0, 0.4); text-shadow: 0 2px 0 #6d120d;
+  transform: rotate(-2deg);
+}
+.julebord::before, .julebord::after {   /* ribbon tails */
+  content: ''; position: absolute; top: 0.55rem; width: 1.2rem; height: 100%; background: #7d1610; z-index: -1;
+}
+.julebord::before { left: -0.9rem; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 40% 50%); }
+.julebord::after { right: -0.9rem; clip-path: polygon(0 0, 100% 0, 60% 50%, 100% 100%, 0 100%); }
+
+/* Candy-cane stripe on the players panel. */
+body.xmas .lobby-panel { position: relative; overflow: hidden; padding-top: calc(1.1rem + 8px); }
+body.xmas .lobby-panel::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 8px;
+  background: repeating-linear-gradient(-45deg, #d42a20 0 10px, #fff 10px 20px);
+}
