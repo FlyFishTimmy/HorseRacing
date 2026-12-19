@@ -623,15 +623,16 @@ function draw(now) {
     const reel = V.reel;
     if (reel) {
       // Click as each reel stops.
-      while (reel.stopped < n && now >= reel.stops[reel.stopped]) {
+      const reels = reel.stops.length;   // the grid can grow later; new columns have no reel
+      while (reel.stopped < reels && now >= reel.stops[reel.stopped]) {
         reel.stopped++;
         Music.sting('beep');
-        if (reel.stopped === n) Music.sting('coins');
+        if (reel.stopped === reels) Music.sting('coins');
       }
       ctx.save();
       roundRect(BOARD.x, BOARD.y, BOARD.size, BOARD.size, 12);
       ctx.clip();
-      for (let c = 0; c < n; c++) {
+      for (let c = 0; c < reels; c++) {
         if (now >= reel.stops[c]) continue;
         // A rolling column: symbols scroll down fast, slightly stretched and faded.
         const el = (now - reel.start) / 55;
