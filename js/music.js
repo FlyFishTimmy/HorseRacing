@@ -153,6 +153,25 @@ const Music = {
     const start = () => this.start();
     window.addEventListener('pointerdown', start);
     window.addEventListener('keydown', start);
+    // Silent whenever the page isn't the focused window (another tab, app or window).
+    const check = () => this.applyFocus();
+    window.addEventListener('focus', check);
+    window.addEventListener('blur', check);
+    document.addEventListener('visibilitychange', check);
+  },
+
+  focused() {
+    return document.visibilityState !== 'hidden' && document.hasFocus();
+  },
+
+  // Pauses all audio (music and effects) while unfocused; picks up where it left off.
+  applyFocus() {
+    if (!this.ctx) return;
+    if (this.focused()) {
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+    } else if (this.ctx.state === 'running') {
+      this.ctx.suspend();
+    }
   },
 
   start() {
@@ -178,7 +197,7 @@ const Music = {
       const data = this.noise.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
     }
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+    this.applyFocus();
     if (!this.timer) this.timer = setInterval(() => this.tick(), 25);
     if (this.want !== this.songName) this.switchTo(this.want);
   },
