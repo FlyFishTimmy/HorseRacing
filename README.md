@@ -18,6 +18,10 @@ their Grand Prix ceremony choices. Players added on the laptop still bet on the 
 ignore phones completely. A phone that drops (screen lock, bad Wi-Fi) reconnects as the same player.
 Phones need the game to be online (see below); a page opened from a `file://` link can't be reached by them.
 
+**Chaos level:** the lobby slider (0-10, saved between visits) sets how often events happen: 0 is a straight
+race, 7 is the classic default, 10 is total chaos. Odds are recalculated for the level. Tune each level in
+`CHAOS_LEVELS` in `js/events.js`.
+
 **Christmas track:** snow, candy-cane rails, string lights, wreath markers, a Santa-hat crowd and reindeer
 horses (antlers, red noses, Santa-hat jockeys). Add `?theme=classic` to the URL for the old dirt track; the
 switch is `TRACK_THEME` at the top of `js/render.js`.

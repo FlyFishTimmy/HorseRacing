@@ -109,6 +109,20 @@ $('#start-gp').addEventListener('click', () => {
   else if (gpOver()) showFinal();
   else startBetting();
 });
+// Chaos level slider: how often events happen (CHAOS_LEVELS in events.js).
+function renderChaos() {
+  $('#chaos').value = CHAOS.level;
+  $('#chaos-val').textContent = CHAOS.level;
+  $('#chaos-word').textContent = CHAOS_NAMES[CHAOS.level];
+  $('#chaos').style.setProperty('--fill', `${CHAOS.level * 10}%`);
+}
+$('#chaos').addEventListener('input', (e) => {
+  setChaosLevel(e.target.value);
+  updateOdds();
+  try { localStorage.setItem('derby-chaos', CHAOS.level); } catch { /* ignore */ }
+  renderChaos();
+});
+
 $('#gp-length').addEventListener('click', (e) => {
   const b = e.target.closest('[data-step]');
   if (!b) return;
@@ -1095,6 +1109,11 @@ try {
   const saved = Number(localStorage.getItem('derby-gp-rounds'));
   if (saved >= GP_MIN_ROUNDS && saved <= GP_MAX_ROUNDS) app.gpRounds = saved;
 } catch { /* ignore */ }
+try {
+  const saved = localStorage.getItem('derby-chaos');
+  if (saved !== null) { setChaosLevel(saved); updateOdds(); }
+} catch { /* ignore */ }
+renderChaos();
 Music.init();
 Commentator.init();
 renderVoiceBtn();

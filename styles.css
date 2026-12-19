@@ -516,3 +516,12 @@ input:focus { border-color: var(--gold); }
 .join-url { font-size: 0.8rem; color: var(--muted); word-break: break-all; }
 .join-warn { font-size: 0.8rem; color: #ff9d00; }
 .chip.away { opacity: 0.5; }
+
+/* Chaos level slider */
+.chaos-level { display: flex; align-items: center; justify-content: center; gap: 0.7rem; flex-wrap: wrap; }
+.chaos-level input[type=range] { -webkit-appearance: none; appearance: none; width: min(260px, 50vw); height: 10px; border-radius: 999px; cursor: pointer;
+  background: linear-gradient(90deg, #3ddc84, #ffc83d 55%, #ff5a4e) 0 0 / var(--fill, 70%) 100% no-repeat, rgba(255, 255, 255, 0.12); }
+.chaos-level input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%; background: var(--gold); border: 3px solid #3a2500; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4); }
+.chaos-level input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--gold); border: 3px solid #3a2500; }
+.chaos-level b { font-family: var(--display); font-size: 1.6rem; color: var(--gold); min-width: 2ch; text-align: center; }
+.chaos-word { font-family: var(--display); letter-spacing: 0.04em; color: var(--muted); min-width: 9ch; }

@@ -23,7 +23,14 @@ function simulateWinChances(horses, events, runs = 300) {
   return Object.fromEntries(horses.map((h) => [h.id, wins[h.id] / runs]));
 }
 
-const WIN_CHANCE = simulateWinChances(HORSES, RACE_EVENTS);
+// Odds depend on the chaos level (calmer races favour the favourites), so they're
+// worked out per level when the slider moves, and cached.
+const ODDS_BY_LEVEL = {};
+let WIN_CHANCE = (ODDS_BY_LEVEL[CHAOS.level] = simulateWinChances(HORSES, RACE_EVENTS));
+
+function updateOdds() {
+  WIN_CHANCE = ODDS_BY_LEVEL[CHAOS.level] ||= simulateWinChances(HORSES, RACE_EVENTS);
+}
 
 function horseOdds(h) {
   const p = WIN_CHANCE[h.id];

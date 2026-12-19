@@ -13,7 +13,35 @@ const CHAOS = {
                      // stragglers: the front runner is (1 + catchup) times as likely to be hit
                      // by a bad event as the horse in last, mid-pack about 1 + catchup/4.
                      // 0 turns it off.
+  level: 7,          // chaos level from the lobby slider (see CHAOS_LEVELS)
 };
+
+// The lobby's Chaos level slider, 0-10. Each level sets perSecond, minGap and
+// preraceMax above. Level 7 is the default and matches the values above.
+// A race lasts about 40 s; level 7 gives about 5-6 events.
+const CHAOS_DEFAULT = 7;
+const CHAOS_LEVELS = [
+  // perSecond, minGap, preraceMax     one event every ~N race-seconds
+  [0, 0, 0],          // 0  no events at all
+  [0.05, 10, 1],      // 1  ~30 s
+  [0.08, 7.5, 1],     // 2  ~20 s
+  [0.11, 6, 1],       // 3  ~15 s
+  [0.15, 5.3, 2],     // 4  ~12 s
+  [0.2, 5, 2],        // 5  ~10 s
+  [0.25, 4, 2],       // 6  ~8 s
+  [0.3, 3, 2],        // 7  ~6.3 s (default)
+  [0.4, 2.5, 2],      // 8  ~5 s
+  [0.55, 2.2, 3],     // 9  ~4 s
+  [0.8, 1.75, 3],     // 10 ~3 s
+];
+const CHAOS_NAMES = ['No events', 'Sleepy', 'Sleepy', 'Calm', 'Calm', 'Lively', 'Lively', 'Classic', 'Wild', 'Mayhem', 'TOTAL CHAOS'];
+
+function setChaosLevel(level) {
+  const l = Math.max(0, Math.min(10, Math.round(Number(level))));
+  if (Number.isNaN(l)) return;
+  [CHAOS.perSecond, CHAOS.minGap, CHAOS.preraceMax] = CHAOS_LEVELS[l];
+  CHAOS.level = l;
+}
 //
 // Event fields
 //   id        unique key
