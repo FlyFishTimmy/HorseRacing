@@ -1,5 +1,5 @@
 // Game flow: lobby → betting → race → results → betting → …
-// Grand Prix: the same loop for GP_ROUNDS races with points, then the final ceremony.
+// Grand Prix: the same loop for app.gp.rounds races with points, then the final ceremony.
 
 const app = {
   players: [],       // { id, name, drunk, given }
@@ -14,6 +14,7 @@ const app = {
   runToken: 0,       // bumped per race so stale loops/countdowns stop
   nextId: 1,
   watch: null,       // per-race commentary state
+  gpRounds: GP_ROUNDS, // chosen Grand Prix length
   gp: null,          // Grand Prix in progress: { round, rounds, points, wins, podiums, coin, last, prevRank }
 };
 
@@ -67,7 +68,9 @@ function renderLobby() {
   $('#start-gp').disabled = none;
   $('#to-betting').hidden = !!app.gp;
   $('#quit-gp').hidden = !app.gp;
-  $('#start-gp').textContent = !app.gp ? `🏆 Grand Prix (${GP_ROUNDS} races)`
+  $('#gp-length').hidden = !!app.gp;
+  $('#gp-len').textContent = app.gpRounds;
+  $('#start-gp').textContent = !app.gp ? `🏆 Grand Prix (${plural(app.gpRounds, 'race')})`
     : gpOver() ? '🏆 See the final standings'
     : `🏆 Continue the Grand Prix (race ${app.gp.round} of ${app.gp.rounds})`;
   const played = app.raceNo > 1;
@@ -100,6 +103,13 @@ $('#start-gp').addEventListener('click', () => {
   if (!app.gp) startGrandPrix();
   else if (gpOver()) showFinal();
   else startBetting();
+});
+$('#gp-length').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-step]');
+  if (!b) return;
+  app.gpRounds = Math.max(GP_MIN_ROUNDS, Math.min(GP_MAX_ROUNDS, app.gpRounds + Number(b.dataset.step)));
+  try { localStorage.setItem('derby-gp-rounds', app.gpRounds); } catch { /* ignore */ }
+  renderLobby();
 });
 $('#quit-gp').addEventListener('click', () => {
   if (!confirm('Quit the Grand Prix? All points are lost.')) return;
@@ -670,7 +680,7 @@ function raceLabel() {
 }
 
 function startGrandPrix() {
-  app.gp = { round: 1, rounds: GP_ROUNDS, points: {}, wins: {}, podiums: {}, coin: {}, last: null, prevRank: null };
+  app.gp = { round: 1, rounds: app.gpRounds, points: {}, wins: {}, podiums: {}, coin: {}, last: null, prevRank: null };
   startBetting();
 }
 
@@ -862,6 +872,10 @@ $('#music-btn').addEventListener('click', () => {
 });
 
 // ================= Init =================
+try {
+  const saved = Number(localStorage.getItem('derby-gp-rounds'));
+  if (saved >= GP_MIN_ROUNDS && saved <= GP_MAX_ROUNDS) app.gpRounds = saved;
+} catch { /* ignore */ }
 Music.init();
 Commentator.init();
 renderVoiceBtn();

@@ -5,7 +5,8 @@ const MAX_PAYOUT = 15;          // cap on sips a winner hands out (big bets can 
 
 // Grand Prix: a series of races. Each race, players score points for where the
 // horse they backed finishes (index 0 = 1st). DNF, DQ and scratched horses score 0.
-const GP_ROUNDS = 5;
+const GP_ROUNDS = 5;               // default length; players can pick 1-20 in the lobby
+const GP_MIN_ROUNDS = 1, GP_MAX_ROUNDS = 20;
 const GP_POINTS = [10, 7, 5, 3, 2, 1, 0, 0];
 const GP_PRIZES = {
   winner: '1 shotgun 🍺💥',
@@ -23,7 +24,7 @@ const RULES_TEXT = [
   '💉 Scratched before the start: drink your stake. No refunds!',
   '🚑 Horse never finishes (or gets DQ\'d): drink double your stake',
   '🎲 Chaos events: drink or hand out sips on the spot',
-  `🏆 Grand Prix: ${GP_ROUNDS} races. Points each race for where your horse finishes (${GP_POINTS.filter(Boolean).join('-')}). ` +
+  `🏆 Grand Prix: a set number of races (you choose). Points each race for where your horse finishes (${GP_POINTS.filter(Boolean).join('-')}). ` +
     'Champion hands out a shotgun, second-to-last picks an akevitt shot or a shotgun, last place takes the other',
 ];
 

@@ -28,6 +28,13 @@
         <button class="btn">Add</button>
       </form>
       <ul id="lobby-players" class="chips"></ul>
+      <div id="gp-length" class="gp-length">
+        <span class="label">Grand Prix length</span>
+        <button class="btn btn-ghost gp-step" data-step="-1" aria-label="Fewer races">−</button>
+        <b id="gp-len"></b>
+        <button class="btn btn-ghost gp-step" data-step="1" aria-label="More races">+</button>
+        <span class="label">races</span>
+      </div>
       <button id="start-gp" class="btn btn-big btn-gold" disabled>🏆 Grand Prix</button>
       <button id="to-betting" class="btn" disabled>Quick race ▶</button>
       <button id="quit-gp" class="btn btn-ghost" hidden>Quit the Grand Prix</button>

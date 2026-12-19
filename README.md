@@ -19,8 +19,8 @@ galloping race theme that speeds up in the final stretch, suspense while players
 Grand Prix final, plus effects for breaking news, the countdown and the winner. It muffles in slow-mo and
 dips when the commentator talks. 🎵 (bottom right) turns it off. Songs are written as text in `js/music.js`.
 
-**Grand Prix mode:** 5 races in a row. On top of the sips, each player scores points every race for
-where their horse finishes (10-7-5-3-2-1). After race 5 comes the ceremony: the champion hands out a
+**Grand Prix mode:** a series of races (5 by default; pick 1-20 in the lobby). On top of the sips, each player scores points every race for
+where their horse finishes (10-7-5-3-2-1). After the last race comes the ceremony: the champion hands out a
 shotgun, second-to-last chooses an akevitt shot or a shotgun, and last place takes the other one.
 Points, rounds and prizes are set in `js/rules.js`.
 
