@@ -10,8 +10,14 @@ A horse racing drinking game. Open `index.html` in a browser, no build step need
    the race while they pick which horses to hit.
 4. **Results:** podium, payouts per player and a running session tally. Then on to the next race.
 
+**Grand Prix mode:** 5 races in a row. On top of the sips, each player scores points every race for
+where their horse finishes (10-7-5-3-2-1). After race 5 comes the ceremony: the champion hands out a
+shotgun, second-to-last chooses an akevitt shot or a shotgun, and last place takes the other one.
+Points, rounds and prizes are set in `js/rules.js`.
+
 Shortcuts for testing: `index.html?demo` skips to betting with three players already in;
-`index.html?demo=race` goes straight to a race. Add `&event=<id>` (e.g. `&event=slots`) to fire that
+`index.html?demo=race` goes straight to a race,
+`?demo=gp` starts a Grand Prix and `?demo=final` jumps to the Grand Prix ceremony. Add `&event=<id>` (e.g. `&event=slots`) to fire that
 event about 4 seconds in.
 
 ## Project layout

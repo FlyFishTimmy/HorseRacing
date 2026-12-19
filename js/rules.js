@@ -3,6 +3,18 @@
 const DEFAULT_STAKE = 1;       // pre-filled stake; players can bet any whole number of sips
 const MAX_PAYOUT = 15;          // cap on sips a winner hands out (big bets can still win double their stake)
 
+// Grand Prix: a series of races. Each race, players score points for where the
+// horse they backed finishes (index 0 = 1st). DNF, DQ and scratched horses score 0.
+const GP_ROUNDS = 5;
+const GP_POINTS = [10, 7, 5, 3, 2, 1, 0, 0];
+const GP_PRIZES = {
+  winner: '1 shotgun 🍺💥',
+  choices: [
+    { id: 'akevitt', icon: '🥃', label: 'Akevitt shot', verb: 'takes an AKEVITT SHOT' },
+    { id: 'shotgun', icon: '🍺💥', label: 'Shotgun a beer', verb: 'SHOTGUNS a beer' },
+  ],
+};
+
 const RULES_TEXT = [
   '🏆 Your horse wins: hand out stake × odds (max 15, or double your stake if you bet big)',
   '🥈 Your horse finishes 2nd or 3rd: you\'re safe',
@@ -11,7 +23,14 @@ const RULES_TEXT = [
   '💉 Scratched before the start: drink your stake. No refunds!',
   '🚑 Horse never finishes (or gets DQ\'d): drink double your stake',
   '🎲 Chaos events: drink or hand out sips on the spot',
+  `🏆 Grand Prix: ${GP_ROUNDS} races. Points each race for where your horse finishes (${GP_POINTS.filter(Boolean).join('-')}). ` +
+    'Champion hands out a shotgun, second-to-last picks an akevitt shot or a shotgun, last place takes the other',
 ];
+
+// Grand Prix points for a bet. place: 0-based finishing place, or -1 if the horse never finished.
+function gpPoints(place) {
+  return place >= 0 ? GP_POINTS[place] || 0 : 0;
+}
 
 function winPayout(horse, stake) {
   return Math.min(stake * horseOdds(horse).n, Math.max(MAX_PAYOUT, stake * 2));

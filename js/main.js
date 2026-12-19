@@ -1,4 +1,5 @@
 // Game flow: lobby → betting → race → results → betting → …
+// Grand Prix: the same loop for GP_ROUNDS races with points, then the final ceremony.
 
 const app = {
   players: [],       // { id, name, drunk, given }
@@ -13,6 +14,7 @@ const app = {
   runToken: 0,       // bumped per race so stale loops/countdowns stop
   nextId: 1,
   watch: null,       // per-race commentary state
+  gp: null,          // Grand Prix in progress: { round, rounds, points, wins, podiums, coin, last, prevRank }
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -57,7 +59,14 @@ function renderLobby() {
   $('#lobby-players').innerHTML = app.players.map((p) => `
     <li class="chip">${esc(p.name)}<button data-remove="${p.id}" title="Remove">✕</button></li>`).join('')
     || '<li class="hint">Add at least one player to start.</li>';
-  $('#to-betting').disabled = app.players.length === 0;
+  const none = app.players.length === 0;
+  $('#to-betting').disabled = none;
+  $('#start-gp').disabled = none;
+  $('#to-betting').hidden = !!app.gp;
+  $('#quit-gp').hidden = !app.gp;
+  $('#start-gp').textContent = !app.gp ? `🏆 Grand Prix (${GP_ROUNDS} races)`
+    : gpOver() ? '🏆 See the final standings'
+    : `🏆 Continue the Grand Prix (race ${app.gp.round} of ${app.gp.rounds})`;
   const played = app.raceNo > 1;
   $('#lobby-scores').hidden = !played;
   if (played) $('#lobby-scores').innerHTML = `<h3>Session tally</h3>${tallyTable()}`;
@@ -84,13 +93,23 @@ $('#lobby-players').addEventListener('click', (e) => {
 });
 
 $('#to-betting').addEventListener('click', startBetting);
+$('#start-gp').addEventListener('click', () => {
+  if (!app.gp) startGrandPrix();
+  else if (gpOver()) showFinal();
+  else startBetting();
+});
+$('#quit-gp').addEventListener('click', () => {
+  if (!confirm('Quit the Grand Prix? All points are lost.')) return;
+  app.gp = null;
+  renderLobby();
+});
 
 // ================= Betting =================
 const STATS = [['speed', 'SPD'], ['stamina', 'STA'], ['acceleration', 'ACC'], ['luck', 'LCK']];
 
 function startBetting() {
   app.bets = {};
-  $('#bet-race-no').textContent = app.raceNo;
+  $('#bet-race-no').textContent = raceLabel();
   showScreen('betting');
   selectBettor(app.players[0]?.id ?? null);
 }
@@ -210,7 +229,7 @@ $('#start-race').addEventListener('click', startRace);
 // ================= Race =================
 function startRace() {
   showScreen('race');
-  $('#race-no').textContent = app.raceNo;
+  $('#race-no').textContent = raceLabel();
   app.race = new Race(HORSES, RACE_EVENTS);
   app.race.interactive = true;
   app.choosing = null;
@@ -536,7 +555,8 @@ function updateHud() {
 function showResults() {
   const race = app.race;
   const order = race.finishOrder;
-  $('#res-race-no').textContent = app.raceNo;
+  $('#res-race-no').textContent = raceLabel();
+  const gpRound = app.gp ? gpScoreRace(race) : null;
 
   $('#podium').innerHTML = [1, 0, 2].map((i) => {
     const h = order[i];
@@ -562,6 +582,7 @@ function showResults() {
         <div class="po-bet">${plural(bet.stake, 'sip')} on #${horseNo(h)} ${h.name} · ${st.out ? st.out.label : `finished ${ordinal(order.indexOf(h) + 1)}`}</div>
         <div class="po-verdict">${r.headline}</div>
         <div class="po-note">${r.note}</div>
+        ${gpRound ? `<div class="po-points">+${gpRound[p.id].pts} pts</div>` : ''}
       </div>`;
   }).join('');
 
@@ -580,11 +601,175 @@ function showResults() {
 
   $('#tally').innerHTML = tallyTable();
   app.raceNo++;
+  $('#gp-panel').hidden = !gpRound;
+  if (gpRound) {
+    $('#gp-panel').innerHTML = `<h3>🏆 Grand Prix standings after race ${app.gp.round} of ${app.gp.rounds}</h3>${gpTable(gpRound)}`;
+    app.gp.round++;
+  }
+  const finished = gpOver();
+  $('#next-race').textContent = finished ? '🏆 Final standings ▶' : app.gp ? `Race ${app.gp.round} of ${app.gp.rounds} ▶` : 'Next race ▶';
   showScreen('results');
 }
 
-$('#next-race').addEventListener('click', startBetting);
+$('#next-race').addEventListener('click', () => {
+  if (gpOver()) showFinal();
+  else startBetting();
+});
 $('#to-lobby').addEventListener('click', () => {
+  renderLobby();
+  showScreen('lobby');
+});
+
+// ================= Grand Prix =================
+const gpOver = () => !!app.gp && app.gp.round > app.gp.rounds;
+
+function raceLabel() {
+  return app.gp ? `${app.gp.round} of ${app.gp.rounds}` : app.raceNo;
+}
+
+function startGrandPrix() {
+  app.gp = { round: 1, rounds: GP_ROUNDS, points: {}, wins: {}, podiums: {}, coin: {}, last: null, prevRank: null };
+  startBetting();
+}
+
+// Adds this race's points. Returns { playerId: { pts, place } }.
+function gpScoreRace(race) {
+  const gp = app.gp;
+  gp.prevRank = gpRanking().map((p) => p.id);
+  const round = {};
+  for (const p of app.players) {
+    const h = horseById(app.bets[p.id].horseId);
+    const place = race.state[h.id].out ? -1 : race.finishOrder.indexOf(h);
+    const pts = gpPoints(place);
+    round[p.id] = { pts, place };
+    gp.points[p.id] = (gp.points[p.id] || 0) + pts;
+    if (place === 0) gp.wins[p.id] = (gp.wins[p.id] || 0) + 1;
+    if (place >= 0 && place <= 2) gp.podiums[p.id] = (gp.podiums[p.id] || 0) + 1;
+  }
+  gp.last = round;
+  return round;
+}
+
+// Points, then race wins, then podiums, then a coin flip (fixed per Grand Prix).
+function gpRanking() {
+  const gp = app.gp;
+  const v = (o, p) => o[p.id] || 0;
+  for (const p of app.players) if (gp.coin[p.id] === undefined) gp.coin[p.id] = Math.random();
+  return [...app.players].sort((a, b) =>
+    v(gp.points, b) - v(gp.points, a) || v(gp.wins, b) - v(gp.wins, a) ||
+    v(gp.podiums, b) - v(gp.podiums, a) || gp.coin[b.id] - gp.coin[a.id]);
+}
+
+function gpTable(round = null) {
+  const gp = app.gp;
+  const ranked = gpRanking();
+  return `<table class="tally gp-table">
+    <thead><tr><th>#</th><th>Player</th>${round ? '<th>This race</th>' : ''}<th>🏁 Wins</th><th>Points</th></tr></thead>
+    <tbody>${ranked.map((p, i) => {
+      const before = gp.prevRank ? gp.prevRank.indexOf(p.id) : -1;
+      const move = !round || before < 0 || before === i ? '' : before > i ? '<span class="up">▲</span>' : '<span class="down">▼</span>';
+      const pts = round?.[p.id]?.pts ?? 0;
+      return `<tr class="${i === 0 ? 'leader' : ''}">
+        <td>${i + 1}${move}</td><td>${i === 0 ? '👑 ' : ''}${esc(p.name)}</td>
+        ${round ? `<td class="${pts ? 'gain' : ''}">+${pts}</td>` : ''}
+        <td>${gp.wins[p.id] || 0}</td><td class="gp-pts">${gp.points[p.id] || 0}</td></tr>`;
+    }).join('')}</tbody></table>`;
+}
+
+function showFinal() {
+  const ranked = gpRanking();
+  const pts = (p) => app.gp.points[p.id] || 0;
+  $('#gp-podium').innerHTML = [1, 0, 2].map((i) => {
+    const p = ranked[i];
+    if (!p) return '';
+    return `
+      <div class="podium-slot p${i + 1}" style="--horse:${['#d4a017', '#9aa4ad', '#b06a33'][i]}">
+        ${i === 0 ? '<span class="crown">👑</span>' : ''}
+        <span class="podium-medal">${['🥇', '🥈', '🥉'][i]}</span>
+        <span class="podium-name">${esc(p.name)}</span>
+        <div class="podium-block">${pts(p)}<small>pts</small></div>
+      </div>`;
+  }).join('');
+  $('#gp-final-table').innerHTML = gpTable();
+  renderCeremony(ranked);
+  showScreen('final');
+}
+
+// Champion hands out a shotgun; second-to-last chooses akevitt or shotgun; last place gets the other.
+function renderCeremony(ranked) {
+  const el = $('#ceremony');
+  const n = ranked.length;
+  if (n < 2) {
+    el.innerHTML = `<div class="cer-card"><div class="cer-icon">🙃</div>
+      <div class="cer-title">${esc(ranked[0]?.name || 'Nobody')} wins a Grand Prix against nobody</div>
+      <div class="cer-text">Get some friends for the ceremony.</div></div>`;
+    return;
+  }
+  const champ = ranked[0], loser = ranked[n - 1];
+  const second = n >= 3 ? ranked[n - 2] : null;      // second-to-last picks; with 2 players the loser does
+  const chooser = second || loser;
+  const [c1, c2] = GP_PRIZES.choices;
+  const st = { target: null, pick: null };
+
+  const draw = () => {
+    const others = ranked.filter((p) => p !== champ);
+    const champCard = `
+      <div class="cer-card champ">
+        <div class="cer-icon">👑</div>
+        <div class="cer-role">Champion · ${app.gp.points[champ.id] || 0} pts</div>
+        <div class="cer-title">${esc(champ.name)}</div>
+        <div class="cer-text">Hands out ${GP_PRIZES.winner}</div>
+        ${st.target
+          ? `<div class="cer-verdict">🎯 ${esc(st.target.name)} SHOTGUNS a beer!</div>`
+          : `<div class="cer-label">Who gets it?</div>
+             <div class="cer-buttons">${others.map((p) => `<button class="btn" data-target="${p.id}">${esc(p.name)}</button>`).join('')}</div>`}
+      </div>`;
+    const pickButtons = `<div class="cer-buttons">${[c1, c2].map((c) =>
+      `<button class="btn ${c.id === 'akevitt' ? 'btn-gold' : 'btn-red'}" data-pick="${c.id}">${c.icon} ${c.label}</button>`).join('')}</div>`;
+    const chosen = st.pick && GP_PRIZES.choices.find((c) => c.id === st.pick);
+    const leftover = st.pick && GP_PRIZES.choices.find((c) => c.id !== st.pick);
+    const secondCard = second ? `
+      <div class="cer-card second">
+        <div class="cer-icon">😬</div>
+        <div class="cer-role">Second to last · ${app.gp.points[second.id] || 0} pts</div>
+        <div class="cer-title">${esc(second.name)}</div>
+        ${chosen
+          ? `<div class="cer-verdict">${chosen.icon} ${esc(second.name)} ${chosen.verb}</div>`
+          : `<div class="cer-text">Choose your poison. ${esc(loser.name)} gets the other one.</div>${pickButtons}`}
+      </div>` : '';
+    const loserCard = `
+      <div class="cer-card loser">
+        <div class="cer-icon">💀</div>
+        <div class="cer-role">Dead last · ${app.gp.points[loser.id] || 0} pts</div>
+        <div class="cer-title">${esc(loser.name)}</div>
+        ${second
+          ? (leftover
+            ? `<div class="cer-verdict">${leftover.icon} ${esc(loser.name)} ${leftover.verb}</div>`
+            : `<div class="cer-text">Takes whatever ${esc(second.name)} doesn't want…</div>`)
+          : (chosen
+            ? `<div class="cer-verdict">${chosen.icon} ${esc(loser.name)} ${chosen.verb}</div>`
+            : `<div class="cer-text">Choose your poison.</div>${pickButtons}`)}
+      </div>`;
+    el.innerHTML = champCard + secondCard + loserCard;
+  };
+
+  el.onclick = (e) => {
+    const t = e.target.closest('[data-target]');
+    const pk = e.target.closest('[data-pick]');
+    if (t) st.target = playerById(+t.dataset.target);
+    else if (pk) st.pick = pk.dataset.pick;
+    else return;
+    draw();
+    const card = (t || pk) && el.querySelector(t ? '.champ' : chooser === loser ? '.loser' : '.second');
+    if (card) restartAnim(card, 'slam');
+    if (pk && second) restartAnim(el.querySelector('.loser'), 'slam');
+  };
+  draw();
+}
+
+$('#new-gp').addEventListener('click', startGrandPrix);
+$('#final-lobby').addEventListener('click', () => {
+  app.gp = null;
   renderLobby();
   showScreen('lobby');
 });
@@ -614,12 +799,24 @@ function forceTestEvent() {
 }
 
 // Open index.html?demo to skip setup: three players with random bets.
-if (new URLSearchParams(location.search).has('demo')) {
+// demo=race starts the race, demo=gp starts a Grand Prix, demo=final jumps to the ceremony.
+const DEMO = new URLSearchParams(location.search).get('demo');
+if (DEMO === 'final') {
+  ['Alice', 'Bob', 'Charlie', 'Dana'].forEach((name) => app.players.push({ id: app.nextId++, name, drunk: 0, given: 0 }));
+  startGrandPrix();
+  for (const p of app.players) {
+    app.gp.points[p.id] = Math.floor(Math.random() * 40);
+    app.gp.wins[p.id] = Math.floor(Math.random() * 3);
+  }
+  app.gp.round = app.gp.rounds + 1;
+  showFinal();
+} else if (DEMO !== null) {
   ['Alice', 'Bob', 'Charlie'].forEach((name) => app.players.push({ id: app.nextId++, name, drunk: 0, given: 0 }));
-  startBetting();
+  if (DEMO === 'gp') startGrandPrix();
+  else startBetting();
   for (const p of app.players) {
     app.bets[p.id] = { horseId: HORSES[Math.floor(Math.random() * HORSES.length)].id, stake: 1 + Math.floor(Math.random() * 5) };
   }
   selectBettor(null);
-  if (new URLSearchParams(location.search).get('demo') === 'race') startRace();
+  if (DEMO === 'race') startRace();
 }

@@ -28,6 +28,7 @@ class Race {
     this.decals = [];        // { lane, position, emoji } things left lying on the track
     this.weather = [];       // { type, start, until } track-wide visuals
     this.shakeUntil = 0;
+    this.timers = [];        // { at, fn } callbacks from race.later()
     this.used = new Set();   // ids of events that already fired
     this.fired = {};         // id -> times fired this race
     this.lastEventAt = -99;
@@ -147,6 +148,11 @@ class Race {
   step(dt) {
     if (this.pendingChoice) return;   // frozen while the players pick
     this.time += dt;
+    if (this.timers.length) {
+      const due = this.timers.filter((tm) => tm.at <= this.time);
+      this.timers = this.timers.filter((tm) => tm.at > this.time);
+      for (const tm of due) tm.fn(this);
+    }
     for (const h of this.horses) {
       const s = this.state[h.id];
       if (s.finished || s.out) continue;
@@ -287,6 +293,11 @@ class Race {
       time: this.time, id: 'choice', icon: res.icon || choice.icon, text: res.text, drink: res.drink || null,
       horse: choice.horse, other: targets[0] || null, targets, big: false, cine: res.cine || null,
     });
+  }
+
+  // Runs fn after `secs` race seconds (for global events, which have no horse to hang a mod on).
+  later(secs, fn) {
+    this.timers.push({ at: this.time + secs, fn });
   }
 
   // Follow-up news from an event that plays out over time (e.g. the slot result).

@@ -453,3 +453,38 @@ input:focus { border-color: var(--gold); }
 .full-order li.out .fo-pos { color: var(--red); font-size: 0.8rem; }
 .fo-time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 0.85rem; }
 .results-actions { display: flex; justify-content: center; align-items: center; gap: 1rem; margin-top: 1.8rem; }
+
+/* ================= Grand Prix ================= */
+.lobby-panel #to-betting, .lobby-panel #quit-gp { align-self: center; }
+.gp-panel { max-width: 640px; margin: 0 auto 1.5rem; }
+.gp-table .leader td { color: var(--gold); }
+.gp-table .gp-pts { font-family: var(--display); font-size: 1.2rem; color: var(--gold); }
+.gp-table .gain { color: var(--green); }
+.gp-table .up { color: var(--green); font-size: 0.7rem; margin-left: 0.25rem; }
+.gp-table .down { color: var(--red); font-size: 0.7rem; margin-left: 0.25rem; }
+.po-points {
+  display: inline-block; margin-top: 0.5rem; padding: 0.15rem 0.6rem 0.05rem; border-radius: 999px;
+  font-family: var(--display); color: #3a2500; background: var(--gold);
+}
+.podium-medal { font-size: 3.4rem; filter: drop-shadow(0 8px 6px rgba(0, 0, 0, 0.5)); }
+.podium-block small { display: block; font-size: 0.9rem; margin-top: -0.6rem; opacity: 0.85; }
+.final .podium-block { grid-auto-flow: row; align-content: center; }
+.gp-final-panel { max-width: 640px; margin: 1.8rem auto 0; }
+.ceremony { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; }
+.cer-card {
+  background: var(--panel); border: 3px solid var(--panel-line); border-radius: var(--radius);
+  padding: 1.2rem 1rem; text-align: center; animation: pop-in 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.cer-card.champ { border-color: var(--gold); box-shadow: 0 0 30px rgba(255, 200, 61, 0.3); }
+.cer-card.second { border-color: #ff9d00; animation-delay: 0.15s; }
+.cer-card.loser { border-color: var(--red); box-shadow: 0 0 30px rgba(255, 90, 78, 0.25); animation-delay: 0.3s; }
+.cer-card.slam { animation: cer-slam 0.45s cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes cer-slam { from { transform: scale(1.25) rotate(-3deg); } to { transform: none; } }
+.cer-icon { font-size: 3rem; line-height: 1.1; }
+.cer-role { font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); font-weight: 800; }
+.cer-title { font-family: var(--display); font-size: 1.8rem; line-height: 1.1; margin: 0.2rem 0 0.4rem; }
+.champ .cer-title { color: var(--gold); }
+.cer-text { color: var(--muted); font-weight: 600; margin-bottom: 0.8rem; }
+.cer-label { font-weight: 800; margin-bottom: 0.4rem; }
+.cer-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
+.cer-verdict { font-family: var(--display); font-size: 1.4rem; line-height: 1.2; margin-top: 0.4rem; color: #fff; }

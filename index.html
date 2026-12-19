@@ -25,7 +25,9 @@
         <button class="btn">Add</button>
       </form>
       <ul id="lobby-players" class="chips"></ul>
-      <button id="to-betting" class="btn btn-big btn-gold" disabled>Place your bets ▶</button>
+      <button id="start-gp" class="btn btn-big btn-gold" disabled>🏆 Grand Prix</button>
+      <button id="to-betting" class="btn" disabled>Quick race ▶</button>
+      <button id="quit-gp" class="btn btn-ghost" hidden>Quit the Grand Prix</button>
     </div>
     <div id="lobby-scores" class="panel lobby-panel" hidden></div>
   </section>
@@ -90,9 +92,23 @@
     <ol id="standings" class="standings"></ol>
   </section>
 
+  <!-- ============ GRAND PRIX FINAL ============ -->
+  <section id="screen-final" class="screen final" hidden>
+    <h1 class="results-title">🏆 Grand Prix final standings</h1>
+    <div id="gp-podium" class="podium"></div>
+    <h2 class="section-title">The ceremony</h2>
+    <div id="ceremony" class="ceremony"></div>
+    <div class="panel gp-final-panel"><h3>Final points</h3><div id="gp-final-table"></div></div>
+    <div class="results-actions">
+      <button id="final-lobby" class="btn btn-ghost">Lobby</button>
+      <button id="new-gp" class="btn btn-big btn-gold">New Grand Prix ▶</button>
+    </div>
+  </section>
+
   <!-- ============ RESULTS ============ -->
   <section id="screen-results" class="screen results" hidden>
     <h1 class="results-title">🏁 Race <span id="res-race-no"></span> results</h1>
+    <div id="gp-panel" class="panel gp-panel" hidden></div>
     <div id="podium" class="podium"></div>
     <h2 class="section-title">Pay up!</h2>
     <div id="payouts" class="payouts"></div>

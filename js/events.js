@@ -49,6 +49,7 @@ const CHAOS = {
 //        projectile {emoji}  arc {emoji, other?}
 //        flyby {emoji}  bolt  vortex  portal {pos, lane, delay, life}  disco  lead {emoji}  camflash  drivein {emoji}
 //        sniper  swoop  meteor  piano  tornado  lasso  dragon  tentacle  inflate  siren
+//        cameo {who, dx, dy, rot, prop, delay, life}  (a CREW member by the horse)
 //        cannon {pos, lane}  bullets  rainbow  clones  timestop  drone  paw  slots {result}
 //        global: streaker fireworks quake flock wind moon jumbotron {icon, text} stampede
 //   race.warp(h, toPos, { dur, style: 'arc'|'slide'|'wormhole', onLand })  move a horse
@@ -58,7 +59,8 @@ const CHAOS = {
 //   race.choose(h, { count, icon, prompt, verb, apply(targets) })  the horse's backers pick
 //        `count` other horses (the race pauses meanwhile); apply returns { text, drink, cine }
 //        and drinks can go to who: 'targets' (backers of the picked horses)
-//   race.announce(h, { icon, text, drink, big, cine })  follow-up news, e.g. a delayed result
+//   race.announce(h, { icon, text, drink, big, cine })
+//   race.later(secs, fn)  run something a bit later (handy for global events)  follow-up news, e.g. a delayed result
 //   race.randomOther(h, filter?)  race.active()  race.rng()  race.time
 //   s.position (0..1), s.sprite (emoji override), s.dqOnFinish = 'reason'
 //
@@ -104,6 +106,20 @@ function spinSlots(rng) {
   });
   return { grid, wins, total: Math.min(SLOT_MAX_PAYOUT, wins.reduce((sum, w) => sum + w.pay, 0)) };
 }
+
+// The crew: real people who show up in some events. face is the emoji drawn for
+// them (skin tone + hair); name tags are drawn under it.
+const CREW = {
+  jonatan: { name: 'Jonatan', face: '👨🏻‍🦰' },   // red hair
+  hermanS: { name: 'Herman S', face: '👨🏻' },
+  hermanO: { name: 'Herman O', face: '👱🏻‍♂️' },  // very blond
+  noah:    { name: 'Noah', face: '👨🏻' },
+  adrian:  { name: 'Adrian', face: '👨🏻‍🦱' },    // curly brown hair
+  simen:   { name: 'Simen', face: '👱🏻‍♂️' },     // very blond
+  filip:   { name: 'Filip', face: '👨🏻' },
+  sander:  { name: 'Sander', face: '👱🏻‍♂️' },   // blond
+  victor:  { name: 'Victor', face: '👨🏻' },
+};
 
 const RACE_EVENTS = [
   // ===================== PADDOCK (before the gates open) =====================
@@ -179,15 +195,15 @@ const RACE_EVENTS = [
     id: 'sniper', icon: '🔫', luck: 'bad', weight: 1.5, once: true, eliminates: true, big: true,
     when: (h, s) => s.position > 0.3,
     apply: (h, s, race) => {
-      race.fx('sniper', h);
+      race.fx('sniper', h, { who: CREW.jonatan });
       freeze(race, h, 0.38, '😨', null, () => {
         race.pop(h, '💥');
         comic(race, h, 'BANG!', '#ffc83d');
         race.shake(0.35);
         race.addWeather('flash', 0.08);
-        race.knockOut(h, 'dnf', { label: 'SHOT', badge: '💀', note: 'Shot by a man in the crowd' });
+        race.knockOut(h, 'dnf', { label: 'SHOT', badge: '💀', note: `Shot by Agent ${CREW.jonatan.name}` });
       });
-      return `A shady agent in the crowd stands up and SHOOTS ${h.name}!`;
+      return `AGENT ${CREW.jonatan.name.toUpperCase()} stands up in the crowd and SHOOTS ${h.name}!`;
     },
     drink: [sip(3), sip(1, 'everyone')],
   },
@@ -296,12 +312,12 @@ const RACE_EVENTS = [
     cine: { zoom: 1.7, ms: 7500 },
     when: (h, s) => s.position > 0.15,
     apply: (h, s, race) => {
-      race.fx('lasso', h);
+      race.fx('lasso', h, { who: CREW.hermanS });
       freeze(race, h, 0.6, '😳', null, () => {
         comic(race, h, 'YOINK!', '#ffc83d');
-        race.knockOut(h, 'dnf', { label: 'RUSTLED', pose: 'yanked', badge: '🤠', note: 'Lassoed by a cowboy in the crowd' });
+        race.knockOut(h, 'dnf', { label: 'RUSTLED', pose: 'yanked', badge: '🤠', note: `Lassoed by Cowboy ${CREW.hermanS.name}` });
       });
-      return `YEEHAW! A cowboy in the crowd LASSOS ${h.name} and drags it off the track!`;
+      return `YEEHAW! Cowboy ${CREW.hermanS.name} LASSOS ${h.name} and drags it off the track!`;
     },
     drink: sip(2),
   },
@@ -356,12 +372,12 @@ const RACE_EVENTS = [
       const crimes = ['tax fraud', 'smuggling carrots', 'an unpaid bar tab', 'impersonating a zebra', 'illegal betting'];
       const crime = crimes[Math.floor(race.rng() * crimes.length)];
       race.fx('drivein', h, { emoji: '🚓' });
-      race.fx('siren', h);
+      race.fx('siren', h, { who: CREW.victor });
       freeze(race, h, 0.9, '🚨', null, () => {
         comic(race, h, 'FREEZE!', '#4fa3ff');
         race.knockOut(h, 'dq', { label: 'ARRESTED', pose: 'stand', badge: '🚔', note: `Arrested for ${crime}` });
       });
-      return `POLICE storm the track! ${h.name}'s jockey is wanted for ${crime}`;
+      return `Officer ${CREW.victor.name} storms the track! ${h.name}'s jockey is wanted for ${crime}`;
     },
     drink: sip(2),
   },
@@ -451,10 +467,11 @@ const RACE_EVENTS = [
   {
     id: 'tackle', icon: '🏃', luck: 'bad', weight: 2,
     apply: (h, s, race) => {
-      race.fx('projectile', h, { emoji: '🏃' });
+      race.fx('projectile', h, { emoji: CREW.noah.face, who: CREW.noah });
+      race.fx('cameo', h, { who: CREW.noah, delay: 0.35, life: 2, dx: -34, dy: 10, rot: -1.4, prop: '🍺' });
       comic(race, h, 'POW!', '#ff5a4e');
       freeze(race, h, 2.2, '💫', 'fallen');
-      return `A drunk fan runs onto the track and TACKLES ${h.name}!`;
+      return `A very drunk ${CREW.noah.name} runs onto the track and TACKLES ${h.name}!`;
     },
     drink: [sip(1), sip(1, 'random')],
   },
@@ -490,10 +507,11 @@ const RACE_EVENTS = [
   {
     id: 'selfie', icon: '🤳', luck: 'bad', weight: 2,
     apply: (h, s, race) => {
+      race.fx('cameo', h, { who: CREW.filip, life: 1.8, dx: 34, prop: '🤳' });
       race.fx('camflash', h);
       comic(race, h, 'CLICK!', '#ffffff');
       freeze(race, h, 1.8, '🤳');
-      return `${h.name}'s jockey stops for a selfie`;
+      return `${CREW.filip.name} jumps the fence for a selfie with ${h.name}`;
     },
     drink: [sip(1), sip(1, 'random')],
   },
@@ -511,9 +529,10 @@ const RACE_EVENTS = [
     id: 'proposal', icon: '💍', luck: 'bad', weight: 2,
     apply: (h, s, race) => {
       race.pop(h, '💍');
+      race.fx('cameo', h, { who: CREW.adrian, life: 2.5, dx: 36, prop: '😍' });
       race.fx('rising', h, { emoji: '❤️' });
       freeze(race, h, 2.5, '💍');
-      return `${h.name}'s jockey stops to propose to someone in the crowd. They said yes!`;
+      return `${h.name}'s jockey stops to propose to ${CREW.adrian.name}. He said YES!`;
     },
     drink: sip(2, 'everyone'),
   },
@@ -529,10 +548,11 @@ const RACE_EVENTS = [
   {
     id: 'bribe', icon: '💰', luck: 'bad', weight: 2,
     apply: (h, s, race) => {
+      race.fx('cameo', h, { who: CREW.sander, life: 1.6, dx: 36, prop: '💰' });
       race.fx('rising', h, { emoji: '💵' });
       comic(race, h, 'KA-CHING!', '#3ddc84');
       race.addMod(h, { mul: 0.4, dur: 3.5, badge: '💰' });
-      return `${h.name}'s jockey takes a bribe and eases off`;
+      return `${CREW.sander.name} slips ${h.name}'s jockey a fat envelope. It eases right off`;
     },
     drink: sip(2),
   },
@@ -961,22 +981,28 @@ const RACE_EVENTS = [
   {
     id: 'streaker', icon: '🍑', target: 'global', weight: 2, once: true, big: true,
     apply: (h, s, race) => {
-      race.fx('streaker');
+      race.fx('streaker', null, { who: CREW.simen });
       for (const a of race.active()) freeze(race, a, 1.6, '😳');
-      return 'A STREAKER runs across the track! Every horse stops to stare';
+      return `${CREW.simen.name.toUpperCase()} STREAKS across the track! Every horse stops to stare`;
     },
     drink: sip(1, 'everyone'),
   },
   {
-    id: 'earthquake', icon: '🌋', target: 'global', weight: 1.5, once: true, big: true,
+    // Herman O leaps off the grandstand roof and lands so hard the track cracks.
+    id: 'earthquake', icon: '💥', target: 'global', weight: 1.5, once: true, big: true,
+    cine: { scale: 0.3, ms: 7500 },
     apply: (h, s, race) => {
-      race.fx('quake');
-      race.shake(1.5);
-      for (const a of race.active()) {
-        const st = race.state[a.id];
-        race.warp(a, st.position + (race.rng() - 0.5) * 0.06, { dur: 0.6, style: 'slide' });
-      }
-      return 'EARTHQUAKE! The whole field gets shuffled';
+      race.fx('bigjump', null, { who: CREW.hermanO });
+      race.later(0.8, () => {
+        race.fx('quake', null, { text: 'STOMP!' });
+        race.shake(1.5);
+        race.addWeather('flash', 0.08);
+        for (const a of race.active()) {
+          const st = race.state[a.id];
+          race.warp(a, st.position + (race.rng() - 0.5) * 0.06, { dur: 0.6, style: 'slide' });
+        }
+      });
+      return `${CREW.hermanO.name} jumps off the grandstand roof and lands TOO HARD! The whole field gets shuffled`;
     },
     drink: sip(2, 'everyone'),
   },

@@ -160,6 +160,45 @@ function drawWeb(ctx, x, y, rad, alpha = 1) {
   ctx.restore();
 }
 
+// A crew member: their face emoji, optional gear and prop, and a name tag.
+//   gear: 'shades' (agent), 'cowboy' (hat), 'cop' (cap)
+function drawPerson(ctx, who, x, y, size, { alpha = 1, rot = 0, gear = null, prop = null, tag = true } = {}) {
+  if (!who || alpha <= 0) return;
+  ctx.save();
+  ctx.globalAlpha *= Math.min(1, alpha);
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  emoji(ctx, who.face, 0, 0, size);
+  if (gear === 'shades') emoji(ctx, '🕶️', 0, -size * 0.08, size * 0.62);
+  if (gear === 'cowboy' || gear === 'cop') {
+    const top = -size * 0.36;
+    ctx.fillStyle = gear === 'cowboy' ? '#8b5a2b' : '#1d2a6b';
+    ellipse(ctx, 0, top, size * (gear === 'cowboy' ? 0.56 : 0.36), size * 0.09);
+    ctx.fill();
+    roundRect(ctx, -size * 0.24, top - size * 0.28, size * 0.48, size * 0.3, size * 0.08);
+    ctx.fill();
+    ctx.fillStyle = gear === 'cowboy' ? '#3a2410' : '#ffc83d';
+    ctx.fillRect(-size * 0.24, top - size * 0.07, size * 0.48, size * 0.06);
+  }
+  if (prop) emoji(ctx, prop, size * 0.5, size * 0.28, size * 0.55);
+  ctx.restore();
+  if (tag) {
+    ctx.save();
+    ctx.globalAlpha *= Math.min(1, alpha);
+    ctx.font = `11px ${DISPLAY_FONT}`;
+    const label = who.name.toUpperCase();
+    const w = ctx.measureText(label).width + 10;
+    ctx.fillStyle = 'rgba(15,20,25,0.85)';
+    roundRect(ctx, x - w / 2, y + size * 0.55, w, 15, 5);
+    ctx.fill();
+    ctx.fillStyle = '#ffc83d';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, x, y + size * 0.55 + 8);
+    ctx.restore();
+  }
+}
+
 const easeOut = (p) => 1 - (1 - p) * (1 - p);
 
 const ANIMS = {
@@ -192,7 +231,8 @@ const ANIMS = {
       const sx = h.x + 170, sy = edgeY(r, h.i);
       const x = lerp(sx, h.x, p);
       const y = lerp(sy, h.y, p) - Math.sin(p * Math.PI) * 40;
-      emoji(ctx, a.opts.emoji, x, y, 28, { rot: p * 8, alpha: p < 0.95 ? 1 : 0 });
+      if (a.opts.who) drawPerson(ctx, a.opts.who, x, y, 30, { rot: -0.9, alpha: p < 0.95 ? 1 : 0 });
+      else emoji(ctx, a.opts.emoji, x, y, 28, { rot: p * 8, alpha: p < 0.95 ? 1 : 0 });
     },
   },
 
@@ -423,7 +463,8 @@ const ANIMS = {
         ctx.stroke();
         emoji(ctx, '💥', gun.x - 8, gun.y, 22);
       }
-      emoji(ctx, '🕴️', sx, sy, 32, { alpha: rise * 1.5 });
+      if (a.opts.who) drawPerson(ctx, a.opts.who, sx, sy - 4, 32, { alpha: rise * 1.5, gear: 'shades', tag: rise > 0.6 });
+      else emoji(ctx, '🕴️', sx, sy, 32, { alpha: rise * 1.5 });
       if (rise > 0.6) emoji(ctx, '🔫', gun.x, gun.y, 20, { alpha: rise });
     },
   },
@@ -449,7 +490,8 @@ const ANIMS = {
       const p = t / 1.6;
       const x = r.W * 0.55 + Math.sin(t * 30) * 4;
       const y = lerp(r.H - 10, r.STANDS - 10, p);
-      emoji(ctx, '🏃', x, y, 40, { rot: Math.sin(t * 30) * 0.1 });
+      emoji(ctx, a.opts.who ? '🏃🏻‍♂️' : '🏃', x, y, 40, { rot: Math.sin(t * 30) * 0.1 });
+      if (a.opts.who) drawPerson(ctx, a.opts.who, x - 2, y - 26, 26, { rot: Math.sin(t * 30) * 0.15, tag: false });
       ctx.fillStyle = '#000';
       ctx.fillRect(x - 24, y - 2, 48, 13);
       ctx.fillStyle = '#fff';
@@ -458,6 +500,16 @@ const ANIMS = {
       ctx.textBaseline = 'middle';
       ctx.fillText('CENSORED', x, y + 5);
       emoji(ctx, '😱', x + 26, y - 26, 18);
+      if (a.opts.who) {
+        ctx.font = `12px ${DISPLAY_FONT}`;
+        const label = a.opts.who.name.toUpperCase();
+        const w = ctx.measureText(label).width + 10;
+        ctx.fillStyle = 'rgba(15,20,25,0.85)';
+        roundRect(ctx, x - w / 2, y + 22, w, 16, 5);
+        ctx.fill();
+        ctx.fillStyle = '#ffc83d';
+        ctx.fillText(label, x, y + 30);
+      }
     },
   },
 
@@ -512,7 +564,7 @@ const ANIMS = {
         ctx.stroke();
       }
       ctx.restore();
-      drawComic(ctx, r.W / 2, r.STANDS + 40, 'RUMBLE!', '#ff9d00', t, 1.8);
+      drawComic(ctx, r.W / 2, r.STANDS + 40, a.opts.text || 'RUMBLE!', '#ff9d00', t, 1.8);
     },
   },
 
@@ -596,6 +648,79 @@ const ANIMS = {
         const x = wx + k * 22;
         const lift = Math.cos((k / 4) * (Math.PI / 2)) * 16;
         emoji(ctx, '🙌', x, r.STANDS - 30 - lift, 20);
+      }
+    },
+  },
+
+  // ---------------- Crew ----------------
+  // A crew member standing next to a horse (opts: who, dx, dy, rot, prop, gear, delay, life).
+  cameo: {
+    dur: 4,
+    draw(ctx, t, a, r, race) {
+      const h = animHorse(r, race, a.horseId);
+      const { who, dx = 36, dy = -2, rot = 0, prop = null, gear = null, delay = 0, life = 2 } = a.opts;
+      const local = t - delay;
+      if (!h || local < 0 || local > life) return;
+      const fade = Math.min(1, local * 6, (life - local) * 4);
+      const hop = rot ? 0 : -Math.abs(Math.sin(r.time * 7)) * 3;
+      drawPerson(ctx, who, h.x + dx, h.y + dy + hop, 30, { alpha: fade, rot, prop, gear });
+    },
+  },
+
+  // Herman O: runs off the grandstand roof, plummets, lands mid-track (impact at 0.8).
+  bigjump: {
+    dur: 2.6,
+    draw(ctx, t, a, r) {
+      const x = r.W * 0.5, land = r.STANDS + r.RAIL + (r.LANE * r.horses.length) / 2;
+      const roofY = 18;
+      const who = a.opts.who;
+      if (t < 0.3) {
+        const p = t / 0.3;
+        drawPerson(ctx, who, lerp(x - 140, x - 30, p), roofY - Math.abs(Math.sin(p * 12)) * 4, 40, { prop: '🍺' });
+        return;
+      }
+      if (t < 0.8) {
+        const p = (t - 0.3) / 0.5;
+        const y = lerp(roofY, land, p * p) - Math.sin(p * Math.PI) * 70;
+        ctx.fillStyle = `rgba(0,0,0,${0.15 + p * 0.35})`;
+        ellipse(ctx, x, land + 22, 10 + p * 40, 4 + p * 10);
+        ctx.fill();
+        drawPerson(ctx, who, lerp(x - 30, x, p), y, 40 + p * 34, { rot: p * Math.PI * 2, tag: false });
+        emoji(ctx, '😱', x + 40, y - 30, 22 * (1 - p));
+        return;
+      }
+      const q = clamp01((t - 0.8) / 1.8);
+      for (let k = 0; k < 2; k++) {
+        const qq = clamp01(q * 2.2 - k * 0.3);
+        if (qq <= 0 || qq >= 1) continue;
+        ctx.strokeStyle = `rgba(255,230,170,${1 - qq})`;
+        ctx.lineWidth = 3 + 9 * (1 - qq);
+        ellipse(ctx, x, land + 22, qq * 420, qq * 120);
+        ctx.stroke();
+      }
+      for (let k = -4; k <= 4; k++) {
+        ctx.fillStyle = `rgba(214,170,120,${0.65 * (1 - q)})`;
+        ellipse(ctx, x + k * 22 * (1 + q * 4), land + 20 - Math.abs(k) * 3 - q * 30, 12 + q * 26, 9 + q * 16);
+        ctx.fill();
+      }
+      const squash = 1 - Math.sin(Math.min(1, q * 6) * Math.PI) * 0.35;
+      ctx.save();
+      ctx.translate(x, land + 14);
+      ctx.scale(2 - squash, squash);
+      drawPerson(ctx, who, 0, -14, 70, { tag: false, alpha: 1 - clamp01((q - 0.8) / 0.2) });
+      ctx.restore();
+      if (q < 0.8) {
+        emoji(ctx, '💫', x + Math.cos(r.time * 6) * 30, land - 44, 22);
+        ctx.font = `14px ${DISPLAY_FONT}`;
+        const label = who.name.toUpperCase();
+        const w = ctx.measureText(label).width + 12;
+        ctx.fillStyle = 'rgba(15,20,25,0.85)';
+        roundRect(ctx, x - w / 2, land + 44, w, 20, 6);
+        ctx.fill();
+        ctx.fillStyle = '#ffc83d';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, x, land + 55);
       }
     },
   },
@@ -830,7 +955,8 @@ const ANIMS = {
         ctx.stroke();
         ctx.globalAlpha = 1;
       }
-      emoji(ctx, '🤠', ex, ey + (1 - rise) * 20, 36, { alpha: rise * fade });
+      if (a.opts.who) drawPerson(ctx, a.opts.who, ex, ey + (1 - rise) * 20 - 4, 34, { alpha: rise * fade, gear: 'cowboy' });
+      else emoji(ctx, '🤠', ex, ey + (1 - rise) * 20, 36, { alpha: rise * fade });
     },
   },
 
@@ -970,7 +1096,10 @@ const ANIMS = {
       g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g;
       ctx.fillRect(h.x - 170, h.y - 170, 340, 340);
-      if (t > 0.9) emoji(ctx, '👮', h.x - 36, h.y - 4, 28, { alpha: fade });
+      if (t > 0.9) {
+        if (a.opts.who) drawPerson(ctx, a.opts.who, h.x - 38, h.y - 6, 28, { alpha: fade, gear: 'cop', prop: '🚨' });
+        else emoji(ctx, '👮', h.x - 36, h.y - 4, 28, { alpha: fade });
+      }
     },
   },
 
