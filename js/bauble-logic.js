@@ -26,8 +26,8 @@ const BAUBLE = {
   startSize: 5,
   maxSize: 7,
   bandits: 4,
-  diagonal: true,      // bandits can also step diagonally
-  colorCount: 6,       // how many of the colours below are in play
+  diagonal: false,     // bandits step up, down, left and right only
+  colorCount: 5,       // how many of the colours below are in play
   colors: [
     { id: 'red', name: 'red', fill: '#e0352b', light: '#ff8a7a' },
     { id: 'green', name: 'green', fill: '#1f9d4d', light: '#7ee8a2' },
@@ -38,13 +38,13 @@ const BAUBLE = {
   ],
   values: [[1, 70], [2, 22], [3, 8]],       // bauble points and their weights
   // chance per new cell
-  specials: { wild: 0.03, snow: 0.028, gift: 0.018, cracker: 0.02, sleigh: 0.012, cookie: 0.014, star: 0.02, skal: 0.0025 },
+  specials: { wild: 0.048, snow: 0.045, gift: 0.029, cracker: 0.032, sleigh: 0.019, cookie: 0.022, star: 0.023, skal: 0.0033 },
   wildValue: 3,
   levelEvery: 7,       // baubles a bandit grabs to level up
   maxLevel: 3,
   bonusLevel: 2,       // bandits start the bonus spins at this level
   maxRefills: 8,
-  freePoints: 15,      // the first points of a turn pay nothing
+  freePoints: 12,      // the first points of a turn pay nothing
   pointsPerSip: 10,    // sips handed out = floor((points − freePoints) × stake / pointsPerSip)
   maxPayout: 20,
   starsForBonus: 3,
@@ -180,7 +180,7 @@ function spinBaubles(rng = Math.random, size = BAUBLE.startSize, { stars = 0, le
         } else if (x.kind === 'cracker') {
           const hits = [];
           const ups = [];
-          for (const [dr, dc] of [[0, 0], ...dirs]) {
+          for (const [dr, dc] of [[0, 0], [-1, 0], [0, 1], [1, 0], [0, -1], [-1, -1], [-1, 1], [1, 1], [1, -1]]) {   // 3×3
             const rr = r + dr, cc = c + dc;
             const y = rr >= 0 && cc >= 0 && rr < n && cc < n ? grid[rr][cc] : null;
             if (!y || (y.kind !== 'bauble' && y.kind !== 'wild')) continue;   // specials survive the blast

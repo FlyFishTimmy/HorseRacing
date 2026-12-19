@@ -132,7 +132,7 @@ function nextStep(now) {
   }
   const long = spinData.steps.length > 90 ? 0.7 : spinData.steps.length > 55 ? 0.85 : 1;
   B.stepAt = now;
-  B.stepMs = STEP_MS[step.t] * long * B.speed;
+  B.stepMs = (step.t === 'init' ? reelMs(step.size) : STEP_MS[step.t] * long) * B.speed;
   applyStep(step, now);
 }
 
@@ -194,6 +194,13 @@ $('#bb-stake').addEventListener('click', (e) => {
   render();
 });
 
+// The spin starts like a slot machine: the columns roll, stop one by one from the left,
+// then the bandits drop in. Times in ms from the start of the spin.
+const REEL = { spin: 900, perColumn: 330, dropGap: 260, drop: 380 };
+const reelStop = (c) => REEL.spin + c * REEL.perColumn;
+const banditDrop = (n, i) => reelStop(n - 1) + 250 + i * REEL.dropGap;
+const reelMs = (n) => banditDrop(n, BAUBLE.bandits - 1) + REEL.drop + 450;
+
 // Points needed before the current stake hands out at least 1 sip.
 function pointsToWin() {
   let p = B.points;
@@ -205,15 +212,20 @@ function pointsToWin() {
 function applyStep(step, now) {
   const V = B.V;
   switch (step.t) {
-    case 'init':
+    case 'init': {
+      const n = step.size;
+      const sp = B.speed;
+      const stops = Array.from({ length: n }, (_, c) => now + reelStop(c) * sp);
       B.V = {
-        size: step.size,
-        cells: step.grid.map((row) => row.map((x) => x && { sym: x, born: now - 1000 })),
-        bandits: step.bandits.map((b) => ({ ...b, fx: b.c, fy: b.r, tx: b.c, ty: b.r, got: 0, mult: 1, count: 0 })),
+        size: n,
+        cells: step.grid.map((row) => row.map((x) => x && { sym: x, born: -1e9 })),
+        bandits: step.bandits.map((b, i) => ({ ...b, fx: b.c, fy: b.r, tx: b.c, ty: b.r, got: 0, mult: 1, count: 0, dropAt: now + banditDrop(n, i) * sp })),
         stars: 0, pops: [], banner: null, bornAt: now, blast: null, sleigh: null, shake: 0,
+        // What rolls past on each reel: random baubles (and the odd special) for show.
+        reel: { start: now, stops, stopped: 0, strips: Array.from({ length: n }, () => Array.from({ length: 14 }, () => randomSymbol(Math.random))) },
       };
-      Music.sting('beep');
       break;
+    }
     case 'tick':
       for (const m of step.moves) {
         const b = V.bandits[m.i];
@@ -608,11 +620,56 @@ function draw(now) {
       roundRect(BOARD.x + c * cs + 2, BOARD.y + r * cs + 2, cs - 4, cs - 4, 8);
       ctx.fill();
     }
+    const reel = V.reel;
+    if (reel) {
+      // Click as each reel stops.
+      while (reel.stopped < n && now >= reel.stops[reel.stopped]) {
+        reel.stopped++;
+        Music.sting('beep');
+        if (reel.stopped === n) Music.sting('coins');
+      }
+      ctx.save();
+      roundRect(BOARD.x, BOARD.y, BOARD.size, BOARD.size, 12);
+      ctx.clip();
+      for (let c = 0; c < n; c++) {
+        if (now >= reel.stops[c]) continue;
+        // A rolling column: symbols scroll down fast, slightly stretched and faded.
+        const el = (now - reel.start) / 55;
+        const off = (el % 1) * cs;
+        const strip = reel.strips[c];
+        ctx.fillStyle = 'rgba(0,0,0,0.25)';
+        ctx.fillRect(BOARD.x + c * cs + 2, BOARD.y, cs - 4, BOARD.size);
+        for (let r = -1; r <= n; r++) {
+          const sym = strip[(((r - Math.floor(el)) % strip.length) + strip.length * 100) % strip.length];
+          const y = cy(r) + off;
+          ctx.save();
+          ctx.translate(cx(c), y);
+          ctx.scale(0.9, 1.35);
+          if (sym.kind === 'bauble') drawBauble(0, 0, cs * 0.3, sym.color, 0, 0.75);
+          else emoji(SPECIAL_ICON[sym.kind], 0, 0, cs * 0.5, 0.75);
+          ctx.restore();
+        }
+      }
+      // Shading at the top and bottom, like a slot window
+      const g = ctx.createLinearGradient(0, BOARD.y, 0, BOARD.y + BOARD.size);
+      g.addColorStop(0, 'rgba(0,0,0,0.45)');
+      g.addColorStop(0.12, 'rgba(0,0,0,0)');
+      g.addColorStop(0.88, 'rgba(0,0,0,0)');
+      g.addColorStop(1, 'rgba(0,0,0,0.45)');
+      ctx.fillStyle = g;
+      ctx.fillRect(BOARD.x, BOARD.y, BOARD.size, BOARD.size);
+      ctx.restore();
+    }
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
       const cell = V.cells[r][c];
       if (!cell) continue;
+      const stopAt = reel && c < reel.stops.length ? reel.stops[c] : -1e9;
+      if (now < stopAt) continue;          // this reel is still rolling
       const k = ease((now - cell.born) / 380);
-      const y = cy(r) - (1 - k) * cs * 1.2;
+      // A stopping reel overshoots a little and bounces back.
+      const bt = (now - stopAt) / 320;
+      const bounce = bt < 1 ? Math.sin(bt * Math.PI) * cs * 0.16 * (1 - bt) : 0;
+      const y = cy(r) - (1 - k) * cs * 1.2 + bounce;
       const a = Math.max(0, Math.min(1, (now - cell.born) / 150 + 0.2));
       if (cell.sym.kind === 'bauble') {
         const b = V.bandits.find((x) => x.color === cell.sym.color);
@@ -642,6 +699,7 @@ function draw(now) {
     for (const pp of V.pops) {
       const t = (now - pp.at) / 900;
       if (pp.sym.kind === 'bauble' && pp.sym.color) drawBauble(cx(pp.c), cy(pp.r) - t * 12, cs * 0.3, pp.sym.color, 0, Math.max(0, 1 - t * 2), 1 + t * 0.35);
+      else if (pp.sym.kind === 'dust') emoji('💨', cx(pp.c) + cs * 0.3, cy(pp.r) + cs * 0.25, cs * 0.4 * (1 + t), 1 - t);
       else emoji(SPECIAL_ICON[pp.sym.kind], cx(pp.c), cy(pp.r) - t * 30, cs * 0.55 * (1 + t), 1 - t);
       if (pp.gain) text(`+${pp.gain}`, cx(pp.c), cy(pp.r) - 10 - t * 34, 22, COLOR[pp.color]?.light || '#fff');
     }
@@ -673,8 +731,12 @@ function draw(now) {
     for (const b of V.bandits) {
       const step = B.turn?.spins[B.spinIdx]?.steps[B.stepIdx];
       const moving = step?.t === 'tick';
+      if (b.dropAt && now < b.dropAt) continue;   // not dropped in yet
+      const dt = b.dropAt ? (now - b.dropAt) / REEL.drop : 2;
+      if (dt < 1.6 && !b.thud && dt >= 1) { b.thud = true; V.pops.push({ sym: { kind: 'dust' }, r: b.ty, c: b.tx, at: now, gain: 0 }); }
+      const drop = dt < 1 ? (1 - dt * dt) * cs * 3.2 : 0;
       const x = cx(moving ? b.fx + (b.tx - b.fx) * k : b.tx);
-      const y = cy(moving ? b.fy + (b.ty - b.fy) * k : b.ty) - (moving ? Math.sin(k * Math.PI) * cs * 0.18 : 0);
+      const y = cy(moving ? b.fy + (b.ty - b.fy) * k : b.ty) - (moving ? Math.sin(k * Math.PI) * cs * 0.18 : 0) - drop;
       const rad = cs * 0.4;
       ctx.fillStyle = COLOR[b.color].fill;
       ctx.beginPath();
