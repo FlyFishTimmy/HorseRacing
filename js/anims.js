@@ -170,6 +170,15 @@ function drawPerson(ctx, who, x, y, size, { alpha = 1, rot = 0, gear = null, pro
   ctx.rotate(rot);
   emoji(ctx, who.face, 0, 0, size);
   if (gear === 'shades') emoji(ctx, '🕶️', 0, -size * 0.08, size * 0.62);
+  if (gear === 'beanie') {   // a battered knit cap
+    const top = -size * 0.34;
+    ctx.fillStyle = '#6b4f3a';
+    ctx.beginPath();
+    ctx.arc(0, top + size * 0.06, size * 0.3, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = '#4a3627';
+    ctx.fillRect(-size * 0.32, top + size * 0.02, size * 0.64, size * 0.1);
+  }
   if (gear === 'cowboy' || gear === 'cop') {
     const top = -size * 0.36;
     ctx.fillStyle = gear === 'cowboy' ? '#8b5a2b' : '#1d2a6b';
@@ -1080,6 +1089,88 @@ const ANIMS = {
       const p = clamp01(t / 0.7);
       const back = 1 + 2.7 * (p - 1) ** 3 + 1.7 * (p - 1) ** 2;
       drawBalloons(ctx, h.x, h.y - 16, back, r.time);
+    },
+  },
+
+  // Drunk hobo Fredrik staggers in, winds up and sneezes on the horse (0–1.7 s);
+  // then a hazmat team seals it in a containment bubble.
+  sneeze: {
+    dur: 9,
+    draw(ctx, t, a, r, race) {
+      const h = animHorse(r, race, a.horseId);
+      if (!h) return;
+      const who = a.opts.who;
+      const fx = h.x + 46, fy = h.y - 30;          // where Fredrik ends up
+      const fade = Math.min(1, (9 - t) * 1.5);
+      if (t < 3.4) {
+        // Stagger in from the right, swaying, bottle in hand
+        const p = clamp01(t / 0.9);
+        const x = lerp(h.x + 230, fx, easeOut(p));
+        const sway = Math.sin(r.time * 5) * 0.25 * (t < 1.0 ? 1 : 0.4);
+        const windup = t > 1.0 && t < 1.6 ? (t - 1.0) / 0.6 : 0;
+        const recoil = t >= 1.6 && t < 2.0 ? Math.sin(((t - 1.6) / 0.4) * Math.PI) * 14 : 0;
+        const leave = t > 2.6 ? (t - 2.6) / 0.8 : 0;
+        drawPerson(ctx, who, x + recoil + leave * 200, fy - windup * 6, 32,
+          { rot: sway - windup * 0.35 + recoil * 0.02, gear: 'beanie', prop: '🍾', alpha: 1 - leave });
+        if (t > 0.5 && t < 1.0) emoji(ctx, '💭', x + 22, fy - 34, 18, { alpha: 0.8 });
+        if (t > 1.0 && t < 1.6) {
+          const said = windup < 0.5 ? 'AH…' : 'AH… AH…';
+          ctx.font = `${14 + windup * 10}px ${DISPLAY_FONT}`;
+          ctx.textAlign = 'center';
+          ctx.lineJoin = 'round';
+          ctx.lineWidth = 5;
+          ctx.strokeStyle = '#1a2a10';
+          ctx.strokeText(said, x, fy - 36);
+          ctx.fillStyle = '#b6ff3c';
+          ctx.fillText(said, x, fy - 36);
+        }
+        if (t >= 1.6 && t < 2.5) drawComic(ctx, x + 6, fy - 46, 'ACHOO!', '#b6ff3c', t - 1.6, 0.9);
+      }
+      // The sneeze cloud: green spray and germs flying onto the horse
+      if (t >= 1.6 && t < 3.2) {
+        const q = (t - 1.6) / 1.6;
+        for (let k = 0; k < 14; k++) {
+          const u = clamp01(q * 1.6 - k * 0.04);
+          if (u <= 0) continue;
+          const ang = Math.PI + (k / 13 - 0.5) * 1.1;
+          const d = u * 70;
+          ctx.fillStyle = `rgba(150,230,60,${0.5 * (1 - q)})`;
+          ctx.beginPath();
+          ctx.arc(fx - 10 + Math.cos(ang) * d, fy + 10 + Math.sin(ang) * d * 0.6 + 14 * u, 6 + u * 12, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        for (let k = 0; k < 5; k++) emoji(ctx, '🦠', lerp(fx - 6, h.x + (k - 2) * 10, clamp01(q * 2)), lerp(fy + 6, h.y - 8 + (k % 2) * 10, clamp01(q * 2)), 14, { alpha: 1 - q });
+      }
+      // Containment: a sealed bubble, hazard tape and the hazmat team
+      if (t >= 1.9) {
+        const p = clamp01((t - 1.9) / 0.5);
+        const grow = 1 + 2.7 * (p - 1) ** 3 + 1.7 * (p - 1) ** 2;   // overshoot pop-in
+        ctx.save();
+        ctx.globalAlpha *= fade;
+        ctx.fillStyle = 'rgba(180,255,120,0.18)';
+        ctx.strokeStyle = 'rgba(200,255,150,0.85)';
+        ctx.lineWidth = 2.5;
+        ellipse(ctx, h.x, h.y - 6, 40 * grow, 34 * grow);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        ellipse(ctx, h.x - 16 * grow, h.y - 24 * grow, 8 * grow, 4 * grow, -0.6);
+        ctx.fill();
+        // Yellow and black tape around the base
+        if (p >= 1) {
+          for (let k = 0; k < 12; k++) {
+            ctx.fillStyle = k % 2 ? '#111' : '#ffd400';
+            ctx.fillRect(h.x - 48 + k * 8, h.y + 22, 8, 6);
+          }
+          emoji(ctx, '☣️', h.x, h.y - 46, 20 + Math.sin(r.time * 6) * 2);
+          // The hazmat team arrives
+          const w = clamp01((t - 2.4) / 0.7);
+          emoji(ctx, '🧑‍🔬', lerp(h.x - 150, h.x - 56, easeOut(w)), h.y - 4, 26);
+          emoji(ctx, '🧑‍🚒', lerp(h.x + 170, h.x + 58, easeOut(w)), h.y - 2, 26);
+          if (t > 3.1) emoji(ctx, '🧴', h.x - 44, h.y - 22 - Math.abs(Math.sin(r.time * 8)) * 6, 14);
+        }
+        ctx.restore();
+      }
     },
   },
 

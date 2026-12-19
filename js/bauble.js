@@ -226,13 +226,19 @@ function applyStep(step, now) {
       };
       break;
     }
-    case 'tick':
+    case 'tick': {
+      // Bandits that sit this step out stay put (no replaying their last hop).
+      for (const b of V.bandits) { b.fx = b.tx; b.fy = b.ty; }
+      const lands = now + B.stepMs * 0.75;   // when a hopping bandit touches down
       for (const m of step.moves) {
         const b = V.bandits[m.i];
-        b.fx = b.tx; b.fy = b.ty; b.tx = m.c; b.ty = m.r;
+        b.tx = m.c; b.ty = m.r;
         const cell = V.cells[m.r][m.c];
-        if (cell) V.pops.push({ sym: cell.sym, r: m.r, c: m.c, at: now, gain: m.gain, color: b.color });
-        V.cells[m.r][m.c] = null;
+        if (cell) {
+          // The bauble stays until the bandit lands on it, then pops.
+          cell.takenAt = lands;
+          V.pops.push({ sym: cell.sym, r: m.r, c: m.c, at: lands, gain: m.gain, color: b.color });
+        }
         if (m.gain) { B.points += m.gain; b.got += m.gain; b.count++; }
         if (m.special === 'wild') {
           V.banner = { text: `🦌 RUDOLPH! +${m.gain} TO ${b.name.toUpperCase()}`, color: '#ffb3a8', at: now };
@@ -241,6 +247,7 @@ function applyStep(step, now) {
       }
       liveDirty();
       break;
+    }
     case 'cracker': {
       const b = V.bandits[step.i];
       V.blast = { r: step.r, c: step.c, at: now };
@@ -666,6 +673,7 @@ function draw(now) {
       if (!cell) continue;
       const stopAt = reel && c < reel.stops.length ? reel.stops[c] : -1e9;
       if (now < stopAt) continue;          // this reel is still rolling
+      if (cell.takenAt && now >= cell.takenAt) continue;   // grabbed
       const k = ease((now - cell.born) / 380);
       // A stopping reel overshoots a little and bounces back.
       const bt = (now - stopAt) / 320;
@@ -698,6 +706,7 @@ function draw(now) {
     // Grabbed baubles: pop and a floating "+N"
     V.pops = V.pops.filter((pp) => now - pp.at < 900);
     for (const pp of V.pops) {
+      if (now < pp.at) continue;
       const t = (now - pp.at) / 900;
       if (pp.sym.kind === 'bauble' && pp.sym.color) drawBauble(cx(pp.c), cy(pp.r) - t * 12, cs * 0.3, pp.sym.color, 0, Math.max(0, 1 - t * 2), 1 + t * 0.35);
       else if (pp.sym.kind === 'dust') emoji('💨', cx(pp.c) + cs * 0.3, cy(pp.r) + cs * 0.25, cs * 0.4 * (1 + t), 1 - t);
@@ -728,7 +737,7 @@ function draw(now) {
       emoji('🎅', sx - 2, sy - cs * 0.28, cs * 0.42);
     }
     // Bandits
-    const k = ease((now - B.stepAt) / Math.max(60, B.stepMs * 0.85));
+    const k = Math.min(1, (now - B.stepAt) / Math.max(60, B.stepMs * 0.75));
     for (const b of V.bandits) {
       const step = B.turn?.spins[B.spinIdx]?.steps[B.stepIdx];
       const moving = step?.t === 'tick';

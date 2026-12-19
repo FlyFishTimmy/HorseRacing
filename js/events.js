@@ -149,6 +149,7 @@ const CREW = {
   filip:   { name: 'Filip', face: '👨🏻' },
   sander:  { name: 'Sander', face: '👱🏻‍♂️' },   // blond
   victor:  { name: 'Victor', face: '👨🏻' },
+  fredrik: { name: 'Fredrik', face: '🧔🏻' },     // the track's resident drunk hobo
 };
 
 const RACE_EVENTS = [
@@ -423,6 +424,20 @@ const RACE_EVENTS = [
       return `Officer ${CREW.victor.name} storms the track! ${h.name}'s jockey is wanted for ${crime}`;
     },
     drink: sip(2),
+  },
+  {
+    id: 'sneeze', icon: '🤧', luck: 'bad', weight: 1.2, once: true, eliminates: true, big: true,
+    say: (h) => `Oh no. Drunk hobo ${CREW.fredrik.name} has wandered onto the track. He's going to sneeze. He sneezes right on ${h.name}! Hazmat team! ${h.name} is in containment!`,
+    cine: { zoom: 1.7, ms: 8500 },
+    apply: (h, s, race) => {
+      race.fx('sneeze', h, { who: CREW.fredrik });
+      freeze(race, h, 1.75, '🤧', 'shake', () => {
+        comic(race, h, 'CONTAINED!', '#b6ff3c');
+        race.knockOut(h, 'dnf', { label: 'QUARANTINED', pose: 'stand', badge: '☣️', note: `Sneezed on by drunk hobo ${CREW.fredrik.name}` });
+      });
+      return `Drunk hobo ${CREW.fredrik.name} staggers onto the track and SNEEZES on ${h.name}. Hazmat team! ${h.name} is now in containment ☣️. Everyone takes a disinfectant sip`;
+    },
+    drink: [sip(2), sip(1, 'everyone')],
   },
   {
     id: 'strike', icon: '🪧', luck: 'bad', weight: 1, once: true, eliminates: true,
