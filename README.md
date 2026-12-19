@@ -64,3 +64,7 @@ Both PeerJS and the QR code library load from unpkg.com, so the big screen needs
 | `phone.html`, `js/phone.js`, `phone.css` | The phone controller page |
 | `js/main.js` | Game flow and screens: lobby, betting, race HUD, commentary, slow-mo director (`cineFor`), results, what each phone is sent (`phoneState`) |
 | `styles.css` | Styles |
+
+## License
+
+MIT, see [LICENSE](LICENSE). Play responsibly: drink water, know your limits, and never drink and drive.
