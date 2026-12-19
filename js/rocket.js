@@ -171,7 +171,10 @@ function cashOut(id) {
   Music.sting('coins');
   Commentator.say(`${p.name} cashes out at ${b.cashedAt.toFixed(1)}!`, 'event', { maxAge: 2500 });
   // Everyone's out: hurry up to the crash.
-  if (Object.values(R.bets).every((x) => x.cashedAt != null)) R.rate = ROCKET.growth * ROCKET.rushRate;
+  if (Object.values(R.bets).every((x) => x.cashedAt != null)) {
+    R.rate = ROCKET.growth * ROCKET.rushRate;
+    Commentator.say("Everyone's off! Let's see where it would have gone.", 'event', { maxAge: 3000 });
+  }
   renderBets();
   phonesDirty();
 }
@@ -607,8 +610,12 @@ function draw(now) {
   }
 
   // Cash-out markers
-  R.sparks.forEach((c, i) => {
+  const placed = [];   // [x, row] of earlier tags, so tags close together stack instead of overlapping
+  R.sparks.forEach((c) => {
     const x = X(c.t), y = Y(c.m);
+    let row = 0;
+    while (placed.some(([px, r]) => r === row && Math.abs(px - x) < 110)) row++;
+    placed.push([x, row]);
     ctx.fillStyle = '#7dffb0';
     ctx.beginPath();
     ctx.arc(x, y, 6, 0, Math.PI * 2);
@@ -616,7 +623,7 @@ function draw(now) {
     const label = `${c.name} ${fmtMult(c.m)}`;
     ctx.font = `15px ${RK_DISPLAY_FONT}`;
     const w = ctx.measureText(label).width + 16;
-    const ly = y + 22 + (i % 3) * 22;
+    const ly = y + 22 + row * 22;
     ctx.fillStyle = 'rgba(10,40,25,0.85)';
     roundRect(x - w / 2, ly - 11, w, 22, 11);
     ctx.fill();
@@ -664,6 +671,17 @@ function draw(now) {
     text(`@ ${fmtMult(R.crash)}`, W / 2, H * 0.26 + 66, 50, '#ff9f9f');
   } else {
     text(fmtMult(R.m), W / 2, H * 0.3, 96, multColor(R.m));
+    if (R.rate > ROCKET.growth) {   // everyone has cashed out: the rocket rushes to its crash
+      const label = "EVERYONE'S OFF! FAST-FORWARDING TO THE CRASH ⏩";
+      ctx.font = `22px ${RK_DISPLAY_FONT}`;
+      const w = ctx.measureText(label).width + 36;
+      ctx.globalAlpha = 0.75 + 0.25 * Math.sin(time * 8);
+      ctx.fillStyle = 'rgba(10,20,45,0.85)';
+      roundRect(W / 2 - w / 2, H * 0.3 + 56, w, 36, 18);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      text(label, W / 2, H * 0.3 + 75, 22, '#7dd8ff');
+    }
   }
   ctx.restore();
 }
