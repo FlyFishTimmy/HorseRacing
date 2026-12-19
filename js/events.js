@@ -29,7 +29,8 @@ const CHAOS = {
 //   eliminates  can knock the horse out (only fires while >4 horses can finish)
 //   big       full "BREAKING" banner plus a longer, slower slow-mo zoom
 //   when      (h, s, race) => bool   extra condition (global: (race) => bool)
-//   apply     (h, s, race) => text | { text, drink?, other?, icon? }
+//   apply     (h, s, race) => text | { text, drink?, other?, icon?, say? }
+//   say       optional line for the commentator instead of the text: a string or (h, s, race) => string
 //   cine      optional camera override for the slow-mo shot: { zoom, scale, ms }
 //   drink     drinking prompt(s), a spec or array of specs: { who, kind: 'drink'|'give', sips }
 //             who: 'backers' (default), 'other' (backers of the `other` horse
@@ -125,6 +126,7 @@ const RACE_EVENTS = [
   // ===================== PADDOCK (before the gates open) =====================
   {
     id: 'doping', icon: '💉', phase: 'prerace', chance: 0.18, big: true,
+    say: (h) => `Scandal in the paddock! ${h.name} has failed a doping test, and is out!`,
     apply: (h, s, race) => {
       race.knockOut(h, 'scratched', { badge: '💉', pose: 'gone', note: 'Failed doping test' });
       return `${h.name} fails a doping test and is SCRATCHED!`;
@@ -180,6 +182,7 @@ const RACE_EVENTS = [
   // ===================== DISASTERS (horse is out) =====================
   {
     id: 'brokenleg', icon: '🦴', weight: 2, luck: 'bad', eliminates: true, big: true,
+    say: (h) => `Oh no, ${h.name} has gone down! That does not look good.`,
     when: (h, s) => s.position > 0.15,
     apply: (h, s, race) => {
       comic(race, h, 'CRACK!', '#ff5a4e');
@@ -193,6 +196,7 @@ const RACE_EVENTS = [
   },
   {
     id: 'sniper', icon: '🔫', luck: 'bad', weight: 1.5, once: true, eliminates: true, big: true,
+    say: (h) => `Wait, is that Agent ${CREW.jonatan.name}? He has a rifle! He shoots ${h.name}!`,
     when: (h, s) => s.position > 0.3,
     apply: (h, s, race) => {
       race.fx('sniper', h, { who: CREW.jonatan });
@@ -209,6 +213,7 @@ const RACE_EVENTS = [
   },
   {
     id: 'eagle', icon: '🦅', luck: 'bad', weight: 1, once: true, eliminates: true, big: true,
+    say: (h) => `What is that in the sky? A giant eagle! It has taken ${h.name}!`,
     when: (h, s) => s.position > 0.2,
     apply: (h, s, race) => {
       race.fx('swoop', h);
@@ -261,6 +266,7 @@ const RACE_EVENTS = [
 
   {
     id: 'meteor', icon: '☄️', luck: 'bad', weight: 1, once: true, eliminates: true, big: true,
+    say: (h) => `Something is falling from the sky. It's a meteor! Oh no. Oh no! ${h.name}!`,
     cine: { zoom: 1.6, ms: 7500 },
     when: (h, s) => s.position > 0.2,
     apply: (h, s, race) => {
@@ -278,6 +284,7 @@ const RACE_EVENTS = [
   },
   {
     id: 'piano', icon: '🎹', luck: 'bad', weight: 1, once: true, eliminates: true, big: true,
+    say: (h) => `Look out below! A piano is falling on ${h.name}!`,
     cine: { zoom: 2, ms: 7000 },
     when: (h, s) => s.position > 0.15,
     apply: (h, s, race) => {
@@ -294,6 +301,7 @@ const RACE_EVENTS = [
   },
   {
     id: 'tornado', icon: '🌪️', luck: 'bad', weight: 1, once: true, eliminates: true, big: true,
+    say: (h) => `A tornado has touched down! ${h.name} is going up, up and away!`,
     cine: { zoom: 1.5, ms: 8000 },
     when: (h, s) => s.position > 0.2,
     apply: (h, s, race) => {
@@ -309,6 +317,7 @@ const RACE_EVENTS = [
   },
   {
     id: 'lasso', icon: '🤠', luck: 'bad', weight: 1.2, once: true, eliminates: true, big: true,
+    say: (h) => `Yee haw! Cowboy ${CREW.hermanS.name} has lassoed ${h.name}!`,
     cine: { zoom: 1.7, ms: 7500 },
     when: (h, s) => s.position > 0.15,
     apply: (h, s, race) => {
@@ -323,6 +332,7 @@ const RACE_EVENTS = [
   },
   {
     id: 'dragon', icon: '🐉', luck: 'bad', weight: 1, once: true, eliminates: true, big: true,
+    say: (h) => `Is that a dragon? It IS a dragon! ${h.name} is toast!`,
     cine: { zoom: 1.6, ms: 8500 },
     when: (h, s) => s.position > 0.25,
     apply: (h, s, race) => {
@@ -339,6 +349,7 @@ const RACE_EVENTS = [
   },
   {
     id: 'kraken', icon: '🐙', luck: 'bad', weight: 1, once: true, eliminates: true, big: true,
+    say: (h) => `The track is cracking open! A tentacle has grabbed ${h.name}!`,
     cine: { zoom: 1.9, ms: 8000 },
     when: (h, s) => s.position > 0.2,
     apply: (h, s, race) => {
@@ -355,6 +366,7 @@ const RACE_EVENTS = [
   },
   {
     id: 'balloons', icon: '🎈', luck: 'bad', weight: 1.2, once: true, eliminates: true, big: true,
+    say: (h) => `${h.name} is floating away on balloons! Goodbye, ${h.name}!`,
     cine: { zoom: 1.6, scale: 0.3, ms: 7500 },
     apply: (h, s, race) => {
       race.fx('inflate', h);
@@ -368,6 +380,7 @@ const RACE_EVENTS = [
   },
   {
     id: 'arrest', icon: '🚓', luck: 'bad', weight: 1.2, once: true, eliminates: true, big: true,
+    say: (h) => `Sirens on the track! Officer ${CREW.victor.name} is making an arrest!`,
     apply: (h, s, race) => {
       const crimes = ['tax fraud', 'smuggling carrots', 'an unpaid bar tab', 'impersonating a zebra', 'illegal betting'];
       const crime = crimes[Math.floor(race.rng() * crimes.length)];
@@ -596,6 +609,7 @@ const RACE_EVENTS = [
   },
   {
     id: 'ufo', icon: '🛸', weight: 1.5, once: true, big: true,
+    say: (h) => `Unbelievable scenes! ${h.name} is being abducted by aliens!`,
     when: (h, s) => s.position > 0.2 && s.position < 0.8,
     apply: (h, s, race) => {
       freeze(race, h, 3, '😱', 'float', () => {
@@ -684,6 +698,7 @@ const RACE_EVENTS = [
   },
   {
     id: 'wormhole', icon: '🌀', weight: 2,
+    say: (h) => `${h.name} has fallen into a wormhole! Where will it come out?`,
     apply: (h, s, race) => {
       const from = s.position, to = clampPos(from + race.rng() * 0.2 - 0.08);
       const lane = race.horses.indexOf(h);
@@ -731,6 +746,7 @@ const RACE_EVENTS = [
 
   {
     id: 'cannon', icon: '💣', weight: 1.5, luck: 'good', once: true, big: true,
+    say: (h) => `${h.name} is getting into a cannon. Three, two, one, FIRE!`,
     cine: { zoom: 1.5, scale: 0.3, ms: 7000 },
     when: (h, s) => s.position > 0.1 && s.position < 0.8,
     apply: (h, s, race) => {
@@ -750,6 +766,7 @@ const RACE_EVENTS = [
   },
   {
     id: 'bullettime', icon: '🕶️', weight: 1.2, luck: 'good', once: true, big: true,
+    say: (h) => `Shots fired at ${h.name}! It dodges them in slow motion!`,
     cine: { zoom: 2.3, scale: 0.12, ms: 8000 },
     apply: (h, s, race) => {
       race.fx('bullets', h);
@@ -764,6 +781,7 @@ const RACE_EVENTS = [
   },
   {
     id: 'unicorn', icon: '🦄', weight: 1.2, luck: 'good', once: true,
+    say: (h) => `Magic on the track! ${h.name} is a unicorn now!`,
     when: (h, s) => !s.sprite,
     apply: (h, s, race) => {
       race.fx('camflash', h);
@@ -788,6 +806,7 @@ const RACE_EVENTS = [
   },
   {
     id: 'timestop', icon: '⏱️', weight: 1, luck: 'good', once: true, big: true,
+    say: (h) => `${h.name} has stopped time itself! Everyone else is frozen!`,
     cine: { zoom: 1.35, scale: 0.4, ms: 6000 },
     apply: (h, s, race) => {
       race.fx('timestop', h);
@@ -853,6 +872,7 @@ const RACE_EVENTS = [
   {
     // The horse gambles 3 sips: the reels play out, then the result is announced.
     id: 'slots', icon: '🎰', luck: 'bad', weight: 2, once: true,
+    say: (h) => `${h.name} has stopped to play the slots! Three sips on the line. Spin those reels!`,
     cine: { zoom: 1.3, scale: 0.3, ms: 7500 },
     apply: (h, s, race) => {
       const result = spinSlots(race.rng);
@@ -980,6 +1000,7 @@ const RACE_EVENTS = [
   },
   {
     id: 'streaker', icon: '🍑', target: 'global', weight: 2, once: true, big: true,
+    say: () => `Oh dear. Oh dear me. It's ${CREW.simen.name}, and he is naked!`,
     apply: (h, s, race) => {
       race.fx('streaker', null, { who: CREW.simen });
       for (const a of race.active()) freeze(race, a, 1.6, '😳');
@@ -990,6 +1011,7 @@ const RACE_EVENTS = [
   {
     // Herman O leaps off the grandstand roof and lands so hard the track cracks.
     id: 'earthquake', icon: '💥', target: 'global', weight: 1.5, once: true, big: true,
+    say: () => `${CREW.hermanO.name} is on the grandstand roof. He jumps! And he lands, way, way too hard!`,
     cine: { scale: 0.3, ms: 7500 },
     apply: (h, s, race) => {
       race.fx('bigjump', null, { who: CREW.hermanO });
@@ -1095,6 +1117,7 @@ const RACE_EVENTS = [
   },
   {
     id: 'stampede', icon: '🐄', target: 'global', weight: 1.5, once: true, big: true,
+    say: () => `Is that a herd of cows? Stampede! Stampede on the track!`,
     apply: (h, s, race) => {
       race.fx('stampede');
       race.shake(1.2);

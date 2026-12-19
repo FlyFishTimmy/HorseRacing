@@ -221,6 +221,7 @@ $('#lock-bet').addEventListener('click', () => {
   if (next) $('#stake-input').select();
 });
 $('#bet-back').addEventListener('click', () => {
+  Commentator.stop();
   renderLobby();
   showScreen('lobby');
 });
@@ -230,6 +231,7 @@ $('#start-race').addEventListener('click', startRace);
 function startRace() {
   showScreen('race');
   $('#race-no').textContent = raceLabel();
+  Commentator.stop();
   app.race = new Race(HORSES, RACE_EVENTS);
   app.race.interactive = true;
   app.choosing = null;
@@ -283,6 +285,7 @@ function startRace() {
     countdown(3, token, () => {
       app.racing = true;
       ticker("And they're off!");
+      Commentator.call('off', {}, 'big', { maxAge: 2500 });
     });
   }, news ? news * BANNER_MS + 300 : 0);
 }
@@ -293,6 +296,7 @@ function countdown(n, token, done) {
   el.hidden = false;
   el.textContent = n || 'GO!';
   restartAnim(el, 'pop');
+  if (n) Commentator.say(String(n), 'big', { maxAge: 600 });
   if (n === 0) {
     setTimeout(() => (el.hidden = true), 700);
     return done();
@@ -316,16 +320,20 @@ function watchRace(now) {
   const runners = order.filter((h) => race.isRunning(h));
   const lead = race.state[leader.id];
   const canCall = race.time - w.lastCall > 2.5 && !race.finishOrder.length;
-  const call = (text) => { ticker(text); w.lastCall = race.time; };
+  const call = (text, key, vars = {}, level = 'chatter') => {
+    ticker(text);
+    w.lastCall = race.time;
+    Commentator.call(key, vars, level);
+  };
 
   if (leader.id !== w.leaderId) {
-    if (w.leaderId && canCall) call(`${leader.name} takes the lead!`);
+    if (w.leaderId && canCall) call(`${leader.name} takes the lead!`, 'lead', { a: leader.name });
     w.leaderId = leader.id;
   }
   const top3 = new Set(order.slice(0, 3).map((h) => h.id));
   if (race.time > 6 && canCall) {
     const climber = order.slice(1, 3).find((h) => !w.top3.has(h.id) && race.isRunning(h));
-    if (climber) call(`${climber.name} storms into the top three!`);
+    if (climber) call(`${climber.name} storms into the top three!`, 'top3', { a: climber.name });
   }
   w.top3 = top3;
 
@@ -333,17 +341,19 @@ function watchRace(now) {
     w.halfway = true;
     const second = order[1] && race.state[order[1].id];
     const lengths = second ? Math.max(0, Math.round((lead.position - second.position) * 130)) : 0;
-    call(lengths ? `Halfway! ${leader.name} leads by ${lengths} length${lengths === 1 ? '' : 's'}` : `Halfway and it's neck and neck!`);
+    const len = `${lengths} length${lengths === 1 ? '' : 's'}`;
+    if (lengths) call(`Halfway! ${leader.name} leads by ${len}`, 'halfway', { a: leader.name, n: len }, 'event');
+    else call(`Halfway and it's neck and neck!`, 'halfwayClose', {}, 'event');
   }
   if (!w.stretch && lead.position > 0.8) {
     w.stretch = true;
-    call('Into the final stretch!');
+    call('Into the final stretch!', 'stretch', {}, 'event');
   }
   if (runners.length > 1 && lead.position > 0.6 && race.time - w.neck > 6 && canCall) {
     const [a, b] = runners;
     if (Math.abs(race.state[a.id].position - race.state[b.id].position) < 0.004) {
       w.neck = race.time;
-      call(`${a.name} and ${b.name}: NECK AND NECK!`);
+      call(`${a.name} and ${b.name}: NECK AND NECK!`, 'neck', { a: a.name, b: b.name }, 'event');
     }
   }
   // Photo finish: slow everything down right at the line.
@@ -352,12 +362,14 @@ function watchRace(now) {
     if (p1 > 0.96 && p1 - p2 < 0.012) {
       w.photo = true;
       ticker('📸 PHOTO FINISH!');
+      Commentator.call('photo', {}, 'big', { maxAge: 1500 });
       startCine({ horseId: runners[0].id, zoom: 1.6, scale: 0.2, ms: 2600 }, now);
     }
   }
   if (!w.winnerCalled && race.finishOrder.length) {
     w.winnerCalled = true;
     ticker(`🏆 ${race.finishOrder[0].name} wins it!`);
+    Commentator.call('winner', { a: race.finishOrder[0].name }, 'big');
     if (!w.photo) startCine({ horseId: race.finishOrder[0].id, zoom: 1.5, scale: 0.35, ms: 1800 }, now);
   }
 }
@@ -404,6 +416,7 @@ function openChoice(choice) {
   refresh();
   el.hidden = false;
   restartAnim(el, 'slam');
+  Commentator.say(`${choice.prompt}. ${backers.length ? `${who}, you choose.` : 'The table chooses.'}`, 'big');
 }
 
 // ---------- Slow-mo camera ----------
@@ -487,6 +500,14 @@ function eventToast(entry, lines) {
   while ($('#toasts').children.length > 4) $('#toasts').lastElementChild.remove();
   setTimeout(() => el.classList.add('out'), 5600);
   setTimeout(() => el.remove(), 6000);
+  Commentator.say(entry.say || entry.text, 'event');
+}
+
+// What the commentator says for a breaking-news banner: the news, then who drinks.
+function spokenBanner(entry, lines) {
+  const drinks = lines.filter((l) => l.kind !== 'none').map((l) => l.text.replace(/:\s*/, ', ') + '.').join(' ');
+  const intro = app.racing ? 'Breaking news!' : 'News from the paddock!';
+  return `${intro} ${entry.say || entry.text}. ${drinks}`;
 }
 
 // Big moments get a full-width banner, one at a time.
@@ -517,6 +538,7 @@ function nextBanner() {
   el.classList.toggle('low', app.racing && lane >= 0 && lane < HORSES.length / 2);
   el.hidden = false;
   restartAnim(el, 'slam');
+  Commentator.say(spokenBanner(entry, lines), 'big');
   setTimeout(nextBanner, BANNER_MS);
 }
 
@@ -569,11 +591,13 @@ function showResults() {
       </div>`;
   }).join('');
 
+  const spoken = [`Results are in! ${order[0].name} wins.`];
   $('#payouts').innerHTML = app.players.map((p) => {
     const bet = app.bets[p.id];
     const h = horseById(bet.horseId);
     const st = race.state[h.id];
     const r = settleBet(bet, order, st);
+    spoken.push(r.kind === 'give' ? `${p.name} hands out ${r.sips}.` : r.kind === 'drink' ? `${p.name} drinks ${r.sips}.` : `${p.name} is safe.`);
     if (r.kind === 'give') p.given += r.sips;
     if (r.kind === 'drink') p.drunk += r.sips;
     return `
@@ -604,11 +628,14 @@ function showResults() {
   $('#gp-panel').hidden = !gpRound;
   if (gpRound) {
     $('#gp-panel').innerHTML = `<h3>🏆 Grand Prix standings after race ${app.gp.round} of ${app.gp.rounds}</h3>${gpTable(gpRound)}`;
+    const top = gpRanking()[0];
+    spoken.push(`After race ${app.gp.round} of ${app.gp.rounds}, ${top.name} leads the Grand Prix with ${app.gp.points[top.id] || 0} points.`);
     app.gp.round++;
   }
   const finished = gpOver();
   $('#next-race').textContent = finished ? '🏆 Final standings ▶' : app.gp ? `Race ${app.gp.round} of ${app.gp.rounds} ▶` : 'Next race ▶';
   showScreen('results');
+  Commentator.say(spoken.join(' '), 'big');
 }
 
 $('#next-race').addEventListener('click', () => {
@@ -616,6 +643,7 @@ $('#next-race').addEventListener('click', () => {
   else startBetting();
 });
 $('#to-lobby').addEventListener('click', () => {
+  Commentator.stop();
   renderLobby();
   showScreen('lobby');
 });
@@ -693,6 +721,8 @@ function showFinal() {
   $('#gp-final-table').innerHTML = gpTable();
   renderCeremony(ranked);
   showScreen('final');
+  const placings = [ranked[2] && `In third place, ${ranked[2].name}.`, ranked[1] && `In second, ${ranked[1].name}.`].filter(Boolean).join(' ');
+  Commentator.say(`The Grand Prix is over! ${placings} And your champion, with ${app.gp.points[ranked[0].id] || 0} points, ${ranked[0].name}!`, 'big');
 }
 
 // Champion hands out a shotgun; second-to-last chooses akevitt or shotgun; last place gets the other.
@@ -756,9 +786,17 @@ function renderCeremony(ranked) {
   el.onclick = (e) => {
     const t = e.target.closest('[data-target]');
     const pk = e.target.closest('[data-pick]');
-    if (t) st.target = playerById(+t.dataset.target);
-    else if (pk) st.pick = pk.dataset.pick;
-    else return;
+    if (t) {
+      st.target = playerById(+t.dataset.target);
+      Commentator.say(`${champ.name} has chosen! ${st.target.name}, shotgun that beer!`, 'big');
+    } else if (pk) {
+      st.pick = pk.dataset.pick;
+      const c = GP_PRIZES.choices.find((x) => x.id === pk.dataset.pick);
+      const other = GP_PRIZES.choices.find((x) => x.id !== pk.dataset.pick);
+      Commentator.say(second
+        ? `${second.name} ${c.verb}! Which means ${loser.name} gets the leftovers: ${other.label}!`
+        : `${loser.name} ${c.verb}!`, 'big');
+    } else return;
     draw();
     const card = (t || pk) && el.querySelector(t ? '.champ' : chooser === loser ? '.loser' : '.second');
     if (card) restartAnim(card, 'slam');
@@ -769,6 +807,7 @@ function renderCeremony(ranked) {
 
 $('#new-gp').addEventListener('click', startGrandPrix);
 $('#final-lobby').addEventListener('click', () => {
+  Commentator.stop();
   app.gp = null;
   renderLobby();
   showScreen('lobby');
@@ -778,7 +817,26 @@ window.addEventListener('resize', () => {
   if (!$('#screen-race').hidden) app.renderer.resize();
 });
 
+// ================= Commentator button =================
+function renderVoiceBtn() {
+  const btn = $('#voice-btn');
+  btn.hidden = !Commentator.supported;
+  btn.textContent = Commentator.modeInfo.icon;
+  btn.title = `${Commentator.modeInfo.label} (click to change, M to mute)`;
+}
+$('#voice-btn').addEventListener('click', () => {
+  Commentator.cycle();
+  renderVoiceBtn();
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() !== 'm' || e.metaKey || e.ctrlKey || /INPUT|TEXTAREA/.test(document.activeElement?.tagName)) return;
+  Commentator.toggleMute();
+  renderVoiceBtn();
+});
+
 // ================= Init =================
+Commentator.init();
+renderVoiceBtn();
 app.renderer = new TrackRenderer($('#track'), HORSES);
 document.fonts?.ready.then(() => app.renderer.buildCrowd());
 $('#rules-list').innerHTML = RULES_TEXT.map((r) => `<li>${r}</li>`).join('');

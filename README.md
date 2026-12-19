@@ -10,6 +10,10 @@ A horse racing drinking game. Open `index.html` in a browser, no build step need
    the race while they pick which horses to hit.
 4. **Results:** podium, payouts per player and a running session tally. Then on to the next race.
 
+**Commentator:** a race caller reads the action aloud with the browser's built-in speech. The 🔊 button
+(bottom right) cycles on / non-stop / big moments only / off; **M** mutes. Lines and voices are in `js/voice.js`,
+and events can have their own spoken line (`say` in `js/events.js`).
+
 **Grand Prix mode:** 5 races in a row. On top of the sips, each player scores points every race for
 where their horse finishes (10-7-5-3-2-1). After race 5 comes the ceremony: the champion hands out a
 shotgun, second-to-last chooses an akevitt shot or a shotgun, and last place takes the other one.
@@ -31,5 +35,6 @@ event about 4 seconds in.
 | `js/odds.js` | Odds, worked out by simulating 400 seeded races |
 | `js/render.js` | Canvas track: camera (follow + slow-mo zoom), crowd, dust, horses, weather |
 | `js/anims.js` | Event animations (`ANIMS`): comic bursts, sniper, eagle, lightning, jumbotron… |
+| `js/voice.js` | Commentator: speech queue, priorities, race-call phrasings (`CALLS`) |
 | `js/main.js` | Game flow and screens: lobby, betting, race HUD, commentary, slow-mo director (`cineFor`), results |
 | `styles.css` | Styles |

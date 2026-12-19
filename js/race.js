@@ -261,11 +261,12 @@ class Race {
     let res = ev.apply(h, s, this);
     if (!res) return;
     if (typeof res === 'string') res = { text: res };
+    const say = res.say ?? (typeof ev.say === 'function' ? ev.say(h, s, this) : ev.say) ?? null;
     const drink = res.drink !== undefined ? res.drink
       : typeof ev.drink === 'function' ? ev.drink(h, s, this) : ev.drink;
     this.log.push({
       time: this.time, id: ev.id, icon: res.icon || ev.icon, text: res.text,
-      drink: drink || null, horse: h, other: res.other || null, big: !!ev.big, cine: ev.cine || null,
+      drink: drink || null, horse: h, other: res.other || null, big: !!ev.big, cine: ev.cine || null, say,
     });
   }
 
@@ -291,7 +292,7 @@ class Race {
     if (!res) return;
     this.log.push({
       time: this.time, id: 'choice', icon: res.icon || choice.icon, text: res.text, drink: res.drink || null,
-      horse: choice.horse, other: targets[0] || null, targets, big: false, cine: res.cine || null,
+      horse: choice.horse, other: targets[0] || null, targets, big: false, cine: res.cine || null, say: res.say || null,
     });
   }
 
