@@ -26,6 +26,8 @@ function newRoomCode() {
 
 // Host side.
 const Online = {
+  prefix: ONLINE.prefix,   // each game has its own, so a phone can't join the wrong game
+  phonePage: 'phone.html', // the page the QR code opens
   peer: null,
   code: null,
   status: 'off',        // off | starting | open | error | unavailable
@@ -45,7 +47,7 @@ const Online = {
     }
     this.code = newRoomCode();
     this.setStatus('starting');
-    const peer = (this.peer = new Peer(ONLINE.prefix + this.code));
+    const peer = (this.peer = new Peer(this.prefix + this.code));
     peer.on('open', () => this.setStatus('open'));
     peer.on('connection', (conn) => {
       conn.on('data', (msg) => this.receive(conn, msg));
@@ -125,9 +127,9 @@ const Online = {
     setTimeout(() => c?.close(), 300);
   },
 
-  // Link the phones open: phone.html next to this page.
+  // Link the phones open: the phone page next to this page.
   joinUrl() {
     const base = location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '');
-    return `${base}phone.html?room=${this.code}`;
+    return `${base}${this.phonePage}?room=${this.code}`;
   },
 };

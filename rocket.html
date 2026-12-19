@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reindeer Rocket</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="rocket.css">
+</head>
+<body class="xmas rocket-host">
+  <button id="music-btn" class="voice-btn music-btn" title="Music" hidden>🎵</button>
+  <button id="voice-btn" class="voice-btn" title="Commentator" hidden>🔊</button>
+
+  <!-- ============ LOBBY ============ -->
+  <section id="screen-lobby" class="screen lobby">
+    <div class="logo">
+      <span class="rk-logo">🦌🚀</span>
+      <h1>Reindeer<br>Rocket</h1>
+      <div class="julebord">🎄 Julebord 2027 🎄</div>
+      <p class="tagline">Stake sips · Ride the rocket · Cash out before it blows</p>
+    </div>
+    <div class="panel lobby-panel">
+      <h2>Who's playing?</h2>
+      <form id="add-player">
+        <input id="player-name" placeholder="Enter a name (or join by phone)…" maxlength="16" autocomplete="off">
+        <button class="btn">Add</button>
+      </form>
+      <ul id="lobby-players" class="chips"></ul>
+      <div id="phone-panel" class="phone-panel"></div>
+      <button id="to-game" class="btn btn-big btn-gold" disabled>🚀 Start</button>
+      <details class="rules">
+        <summary>How it works</summary>
+        <ul>
+          <li>Everyone stakes 1–10 sips before the launch.</li>
+          <li>The rocket climbs: ×1.5, ×2, ×5… and can crash at any moment.</li>
+          <li><b>Cash out</b> in time and you hand out <b>stake × (multiplier − 1)</b> sips, rounded. Still on board when it crashes: drink your stake.</li>
+          <li>After the crash, results are revealed one by one, from the biggest loser up to the biggest winner.</li>
+        </ul>
+      </details>
+    </div>
+    <a class="game-switch" href="index.html">🏇 Back to Derby Drinks</a>
+  </section>
+
+  <!-- ============ GAME ============ -->
+  <section id="screen-game" class="screen rk-game" hidden>
+    <div class="rk-top">
+      <div class="rk-round" id="rk-round">Round 1</div>
+      <div id="rk-history" class="rk-history"></div>
+      <div class="rk-room" id="rk-room"></div>
+    </div>
+    <div class="rk-stage">
+      <canvas id="rk-canvas"></canvas>
+      <div id="rk-reveal" class="rk-reveal" hidden></div>
+    </div>
+    <div class="rk-bottom">
+      <div id="rk-bets" class="rk-bets"></div>
+      <div class="rk-controls">
+        <button id="rk-launch" class="btn btn-big btn-gold">🚀 Launch</button>
+        <button id="rk-skip" class="btn btn-ghost" hidden>Skip ▶▶</button>
+        <button id="rk-next" class="btn btn-big btn-gold" hidden>Next round ▶</button>
+        <button id="rk-lobby" class="btn btn-ghost">Lobby</button>
+      </div>
+    </div>
+    <div id="rk-summary" class="panel rk-summary" hidden></div>
+  </section>
+
+  <script defer src="https://unpkg.com/peerjs@1/dist/peerjs.min.js"></script>
+  <script defer src="https://unpkg.com/qrcode-generator@1/qrcode.js"></script>
+  <script src="js/online.js"></script>
+  <script src="js/music.js"></script>
+  <script src="js/voice.js"></script>
+  <script src="js/rocket.js"></script>
+</body>
+</html>

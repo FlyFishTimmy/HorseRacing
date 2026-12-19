@@ -602,3 +602,7 @@ body.xmas .lobby-panel::before {
   content: ''; position: absolute; top: 0; left: 0; right: 0; height: 8px;
   background: repeating-linear-gradient(-45deg, #d42a20 0 10px, #fff 10px 20px);
 }
+
+/* Link between the games (Derby Drinks <-> Reindeer Rocket) */
+.game-switch { color: var(--muted); font-weight: 600; text-decoration: none; padding: 0.45rem 0.9rem; border-radius: 999px; border: 2px solid var(--panel-line); }
+.game-switch:hover { color: var(--gold); border-color: var(--gold); }

@@ -46,6 +46,16 @@ Shortcuts for testing: `index.html?demo` skips to betting with three players alr
 `?demo=gp` starts a Grand Prix and `?demo=final` jumps to the Grand Prix ceremony. Add `&event=<id>` (e.g. `&event=slots`) to fire that
 event about 4 seconds in.
 
+## Reindeer Rocket 🦌🚀 (second game)
+
+A separate phone game at `rocket.html` (linked from the Derby lobby; its phones open `rocket-phone.html`).
+Everyone stakes 1-10 sips, the reindeer rocket lifts off and the multiplier climbs until it crashes at a random
+point. Tap **CASH OUT** on your phone in time and you hand out stake × (multiplier − 1) sips, rounded; still on
+board at the crash and you drink your stake. Results are revealed one by one, from the biggest loser up to the
+biggest winner. Players can also be added on the laptop and cash out with the buttons under the screen.
+Settings (growth speed, crash odds, stakes, reveal timing) are in `ROCKET` at the top of `js/rocket.js`.
+Try it alone with `rocket.html?demo` (add `&crash=3` for a fixed crash point).
+
 ## Putting it online
 
 The game is static files, so any static host works. The phones connect through PeerJS (a free public
@@ -71,6 +81,7 @@ Both PeerJS and the QR code library load from unpkg.com, so the big screen needs
 | `js/voice.js` | Commentator: speech queue, priorities, race-call phrasings (`CALLS`) |
 | `js/online.js` | Phone rooms for the host: room codes, PeerJS connections, message types (`Online`) |
 | `phone.html`, `js/phone.js`, `phone.css` | The phone controller page |
+| `rocket.html`, `js/rocket.js`, `rocket-phone.html`, `js/rocket-phone.js`, `rocket.css` | Reindeer Rocket: big screen, phone, styles |
 | `js/main.js` | Game flow and screens: lobby, betting, race HUD, commentary, slow-mo director (`cineFor`), results, what each phone is sent (`phoneState`) |
 | `styles.css` | Styles |
 
