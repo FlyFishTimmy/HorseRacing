@@ -10,6 +10,14 @@ A horse racing drinking game. Open `index.html` in a browser, no build step need
    the race while they pick which horses to hit.
 4. **Results:** podium, payouts per player and a running session tally. Then on to the next race.
 
+**Phones (optional):** press **📱 Let phones join** in the lobby. The big screen shows a QR code and a 4-letter
+room code; players scan it (or open `phone.html` and type the code) and join with their name. Phone players bet
+on their phones at the same time, get a buzzing **DRINK / HAND OUT** screen when an event hits them, follow the
+race on a mini track, pick power targets (only the horse's backers get the picker), see their results and make
+their Grand Prix ceremony choices. Players added on the laptop still bet on the laptop, so you can mix both, or
+ignore phones completely. A phone that drops (screen lock, bad Wi-Fi) reconnects as the same player.
+Phones need the game to be online (see below); a page opened from a `file://` link can't be reached by them.
+
 **Commentator:** a race caller reads the action aloud with the browser's built-in speech. The 🔊 button
 (bottom right) cycles on / non-stop / big moments only / off; **M** mutes. Lines and voices are in `js/voice.js`,
 and events can have their own spoken line (`say` in `js/events.js`).
@@ -29,6 +37,16 @@ Shortcuts for testing: `index.html?demo` skips to betting with three players alr
 `?demo=gp` starts a Grand Prix and `?demo=final` jumps to the Grand Prix ceremony. Add `&event=<id>` (e.g. `&event=slots`) to fire that
 event about 4 seconds in.
 
+## Putting it online
+
+The game is static files, so any static host works. The phones connect through PeerJS (a free public
+service introduces each phone to the big screen, then they talk directly), so no server of our own is needed.
+Both PeerJS and the QR code library load from unpkg.com, so the big screen needs internet for phones.
+
+- **GitHub Pages:** repo **Settings → Pages → Deploy from a branch**, pick the branch and `/ (root)`. Free
+  Pages needs a public repo (or a paid GitHub plan for a private one).
+- **Netlify Drop** (keeps the repo private): drag the project folder onto https://app.netlify.com/drop.
+
 ## Project layout
 
 | File | What it holds |
@@ -42,5 +60,7 @@ event about 4 seconds in.
 | `js/anims.js` | Event animations (`ANIMS`): comic bursts, sniper, eagle, lightning, jumbotron… |
 | `js/music.js` | Music and sound effects: songs as text (`SONGS`), synth instruments, `Music.sting()` |
 | `js/voice.js` | Commentator: speech queue, priorities, race-call phrasings (`CALLS`) |
-| `js/main.js` | Game flow and screens: lobby, betting, race HUD, commentary, slow-mo director (`cineFor`), results |
+| `js/online.js` | Phone rooms for the host: room codes, PeerJS connections, message types (`Online`) |
+| `phone.html`, `js/phone.js`, `phone.css` | The phone controller page |
+| `js/main.js` | Game flow and screens: lobby, betting, race HUD, commentary, slow-mo director (`cineFor`), results, what each phone is sent (`phoneState`) |
 | `styles.css` | Styles |

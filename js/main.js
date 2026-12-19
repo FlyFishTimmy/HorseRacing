@@ -2,7 +2,8 @@
 // Grand Prix: the same loop for app.gp.rounds races with points, then the final ceremony.
 
 const app = {
-  players: [],       // { id, name, drunk, given }
+  players: [],       // { id, name, drunk, given, phone? } phone: the phone's id if they joined by phone
+  phase: 'lobby',    // which screen is showing (phones follow it)
   bets: {},          // playerId -> { horseId, stake }
   activeId: null,    // player currently placing a bet
   draft: { horseId: null, stake: DEFAULT_STAKE },
@@ -44,7 +45,9 @@ function restartAnim(el, cls) {
 const SCREEN_MUSIC = { lobby: 'lobby', betting: 'lobby', results: 'lobby', race: 'suspense', final: 'anthem' };
 
 function showScreen(name) {
+  app.phase = name;
   for (const el of document.querySelectorAll('.screen')) el.hidden = el.id !== `screen-${name}`;
+  phonesDirty();
   Music.play(SCREEN_MUSIC[name] ?? null);
   window.scrollTo(0, 0);
 }
@@ -61,8 +64,9 @@ function tallyTable() {
 // ================= Lobby =================
 function renderLobby() {
   $('#lobby-players').innerHTML = app.players.map((p) => `
-    <li class="chip">${esc(p.name)}<button data-remove="${p.id}" title="Remove">✕</button></li>`).join('')
-    || '<li class="hint">Add at least one player to start.</li>';
+    <li class="chip${p.phone && !Online.connected(p.id) ? ' away' : ''}">${p.phone ? '📱 ' : ''}${esc(p.name)}<button data-remove="${p.id}" title="Remove">✕</button></li>`).join('')
+    || `<li class="hint">Add at least one player to start${Online.active ? ', or join by phone' : ''}.</li>`;
+  renderPhonePanel();
   const none = app.players.length === 0;
   $('#to-betting').disabled = none;
   $('#start-gp').disabled = none;
@@ -93,6 +97,7 @@ $('#lobby-players').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-remove]');
   if (!btn) return;
   const id = +btn.dataset.remove;
+  if (playerById(id)?.phone) Online.kick(id);
   app.players = app.players.filter((p) => p.id !== id);
   delete app.bets[id];
   renderLobby();
@@ -124,7 +129,12 @@ function startBetting() {
   app.bets = {};
   $('#bet-race-no').textContent = raceLabel();
   showScreen('betting');
-  selectBettor(app.players[0]?.id ?? null);
+  selectBettor(nextLocalBettor());
+}
+
+// Next player still to bet on the laptop (phone players bet on their phones).
+function nextLocalBettor() {
+  return app.players.find((p) => !app.bets[p.id] && !(p.phone && Online.connected(p.id)))?.id ?? null;
 }
 
 function selectBettor(id) {
@@ -141,8 +151,8 @@ function renderBetting() {
     const h = b && horseById(b.horseId);
     return `
       <button class="bettor${p.id === app.activeId ? ' active' : ''}${b ? ' done' : ''}" data-player="${p.id}">
-        <span class="bname">${esc(p.name)}</span>
-        <span class="bstatus">${h ? `<i style="background:${h.color}">${horseNo(h)}</i>${plural(b.stake, 'sip')}` : 'thinking…'}</span>
+        <span class="bname">${p.phone ? '📱 ' : ''}${esc(p.name)}</span>
+        <span class="bstatus">${h ? `<i style="background:${h.color}">${horseNo(h)}</i>${plural(b.stake, 'sip')}` : p.phone && Online.connected(p.id) ? 'betting on phone…' : 'thinking…'}</span>
       </button>`;
   }).join('');
 
@@ -162,6 +172,7 @@ function renderBetting() {
       : 'Pick a horse below 👇';
   }
 
+  phonesDirty();
   const allIn = app.players.length > 0 && app.players.every((p) => app.bets[p.id]);
   $('#start-race').disabled = !allIn;
   $('#start-race').classList.toggle('pulse', allIn);
@@ -229,8 +240,8 @@ $('#random-pick').addEventListener('click', () => {
 $('#lock-bet').addEventListener('click', () => {
   if (!app.draft.horseId) return;
   app.bets[app.activeId] = { ...app.draft };
-  const next = app.players.find((p) => !app.bets[p.id]);
-  selectBettor(next ? next.id : null);
+  const next = nextLocalBettor();
+  selectBettor(next);
   if (next) $('#stake-input').select();
 });
 $('#bet-back').addEventListener('click', () => {
@@ -289,6 +300,7 @@ function startRace() {
     updateHud();
     if (app.race.done && doneAt === null) doneAt = now;
     if (doneAt !== null && now - doneAt > 2200) return showResults();
+    if (now - (app.lastRacePush || 0) > 250) { app.lastRacePush = now; pushRace(); }
     app.rafId = requestAnimationFrame(loop);
   };
   app.rafId = requestAnimationFrame(loop);
@@ -393,6 +405,22 @@ function watchRace(now) {
 }
 
 // ---------- Choice events: the horse's backers pick target horses ----------
+// From the laptop or a backer's phone; whoever is first.
+function submitChoice(choice, targets) {
+  if (app.race.pendingChoice !== choice || targets.length !== choice.count) return;
+  $('#choice').hidden = true;
+  app.choosing = null;
+  app.race.resolveChoice(choice, targets);
+  Music.play('race');
+  phonesDirty();
+}
+
+// Who may pick for a choice: the horse's backers, or everyone if nobody backed it.
+function choosersOf(choice) {
+  const backers = backersOf(choice.horse);
+  return backers.length ? backers : app.players;
+}
+
 function openChoice(choice) {
   app.choosing = choice;
   endCine();   // zoom out so everyone can see the field
@@ -426,17 +454,12 @@ function openChoice(choice) {
     else if (picked.size < choice.count) picked.add(id);
     refresh();
   }));
-  go.addEventListener('click', () => {
-    if (app.race.pendingChoice !== choice) return;
-    el.hidden = true;
-    app.choosing = null;
-    app.race.resolveChoice(choice, choice.options.filter((o) => picked.has(o.id)));
-    Music.play('race');
-  });
+  go.addEventListener('click', () => submitChoice(choice, choice.options.filter((o) => picked.has(o.id))));
   refresh();
   el.hidden = false;
   restartAnim(el, 'slam');
   Commentator.say(`${choice.prompt}. ${backers.length ? `${who}, you choose.` : 'The table chooses.'}`, 'big');
+  phonesDirty();
 }
 
 // ---------- Slow-mo camera ----------
@@ -503,7 +526,10 @@ function resolveDrinks(entry) {
       return (who === 'backers' || who === 'other') && horse ? { kind: 'none', text: `Nobody backed ${horse.name}` } : null;
     }
     const names = who === 'everyone' ? 'Everyone' : joinNames(group.map((p) => esc(p.name)));
-    for (const p of group) p[spec.kind === 'give' ? 'given' : 'drunk'] += spec.sips;
+    for (const p of group) {
+      p[spec.kind === 'give' ? 'given' : 'drunk'] += spec.sips;
+      Online.send(p.id, { t: 'alert', kind: spec.kind, sips: spec.sips, icon: entry.icon || '⚡', text: entry.text });
+    }
     return { kind: spec.kind, text: `${names} ${spec.kind === 'give' ? 'hand out' : 'drink'} ${plural(spec.sips, 'sip')}` };
   }).filter(Boolean);
 }
@@ -616,7 +642,8 @@ function showResults() {
   }).join('');
 
   const spoken = [`Results are in! ${order[0].name} wins.`];
-  $('#payouts').innerHTML = app.players.map((p) => {
+  app.lastResults = {};
+  $('#payouts').innerHTML = app.players.filter((p) => app.bets[p.id]).map((p) => {
     const bet = app.bets[p.id];
     const h = horseById(bet.horseId);
     const st = race.state[h.id];
@@ -624,6 +651,9 @@ function showResults() {
     spoken.push(r.kind === 'give' ? `${p.name} hands out ${r.sips}.` : r.kind === 'drink' ? `${p.name} drinks ${r.sips}.` : `${p.name} is safe.`);
     if (r.kind === 'give') p.given += r.sips;
     if (r.kind === 'drink') p.drunk += r.sips;
+    const finish = st.out ? st.out.label : `finished ${ordinal(order.indexOf(h) + 1)}`;
+    app.lastResults[p.id] = { kind: r.kind, headline: r.headline, note: r.note, horse: h.name, finish, pts: gpRound?.[p.id]?.pts ?? null };
+    if (r.kind !== 'safe') Online.send(p.id, { t: 'alert', kind: r.kind, sips: r.sips, icon: r.kind === 'give' ? '🏆' : '🍺', text: `${h.name} ${finish}. ${r.note}` });
     return `
       <div class="payout ${r.kind}" style="--horse:${h.color}">
         <div class="po-name">${esc(p.name)}</div>
@@ -680,6 +710,7 @@ function raceLabel() {
 }
 
 function startGrandPrix() {
+  app.ceremony = null;
   app.gp = { round: 1, rounds: app.gpRounds, points: {}, wins: {}, podiums: {}, coin: {}, last: null, prevRank: null };
   startBetting();
 }
@@ -689,7 +720,7 @@ function gpScoreRace(race) {
   const gp = app.gp;
   gp.prevRank = gpRanking().map((p) => p.id);
   const round = {};
-  for (const p of app.players) {
+  for (const p of app.players.filter((x) => app.bets[x.id])) {
     const h = horseById(app.bets[p.id].horseId);
     const place = race.state[h.id].out ? -1 : race.finishOrder.indexOf(h);
     const pts = gpPoints(place);
@@ -754,6 +785,7 @@ function renderCeremony(ranked) {
   const el = $('#ceremony');
   const n = ranked.length;
   if (n < 2) {
+    app.ceremony = null;
     el.innerHTML = `<div class="cer-card"><div class="cer-icon">🙃</div>
       <div class="cer-title">${esc(ranked[0]?.name || 'Nobody')} wins a Grand Prix against nobody</div>
       <div class="cer-text">Get some friends for the ceremony.</div></div>`;
@@ -764,6 +796,7 @@ function renderCeremony(ranked) {
   const chooser = second || loser;
   const [c1, c2] = GP_PRIZES.choices;
   const st = { target: null, pick: null };
+  app.ceremony = { champ, second, loser, chooser, st, act: null };
 
   const draw = () => {
     const others = ranked.filter((p) => p !== champ);
@@ -807,29 +840,40 @@ function renderCeremony(ranked) {
     el.innerHTML = champCard + secondCard + loserCard;
   };
 
-  el.onclick = (e) => {
-    const t = e.target.closest('[data-target]');
-    const pk = e.target.closest('[data-pick]');
-    if (t) {
-      st.target = playerById(+t.dataset.target);
+  // kind 'target' (champion picks a player) or 'pick' (akevitt/shotgun). by: the phone
+  // player acting, or null for the laptop (which may act for anyone).
+  const act = (kind, value, by = null) => {
+    if (kind === 'target' && !st.target && (!by || by === champ) && playerById(+value) && +value !== champ.id) {
+      st.target = playerById(+value);
       Commentator.say(`${champ.name} has chosen! ${st.target.name}, shotgun that beer!`, 'big');
       Music.sting('fanfare');
-    } else if (pk) {
-      st.pick = pk.dataset.pick;
-      const c = GP_PRIZES.choices.find((x) => x.id === pk.dataset.pick);
-      const other = GP_PRIZES.choices.find((x) => x.id !== pk.dataset.pick);
+    } else if (kind === 'pick' && !st.pick && (!by || by === chooser) && GP_PRIZES.choices.some((c) => c.id === value)) {
+      st.pick = value;
+      const c = GP_PRIZES.choices.find((x) => x.id === value);
+      const other = GP_PRIZES.choices.find((x) => x.id !== value);
       Commentator.say(second
         ? `${second.name} ${c.verb}! Which means ${loser.name} gets the leftovers: ${other.label}!`
         : `${loser.name} ${c.verb}!`, 'big');
       Music.sting('sad');
     } else return;
     draw();
-    const card = (t || pk) && el.querySelector(t ? '.champ' : chooser === loser ? '.loser' : '.second');
+    const card = el.querySelector(kind === 'target' ? '.champ' : chooser === loser ? '.loser' : '.second');
     if (card) restartAnim(card, 'slam');
-    if (pk && second) restartAnim(el.querySelector('.loser'), 'slam');
+    if (kind === 'pick' && second) restartAnim(el.querySelector('.loser'), 'slam');
+    phonesDirty();
+  };
+  app.ceremony.act = act;
+
+  el.onclick = (e) => {
+    const t = e.target.closest('[data-target]');
+    const pk = e.target.closest('[data-pick]');
+    if (t) act('target', t.dataset.target);
+    else if (pk) act('pick', pk.dataset.pick);
   };
   draw();
+  phonesDirty();
 }
+
 
 $('#new-gp').addEventListener('click', startGrandPrix);
 $('#final-lobby').addEventListener('click', () => {
@@ -841,6 +885,180 @@ $('#final-lobby').addEventListener('click', () => {
 
 window.addEventListener('resize', () => {
   if (!$('#screen-race').hidden) app.renderer.resize();
+});
+
+// ================= Phones =================
+// The laptop runs the game; phones join a room and act as controllers (js/online.js).
+
+// Phones get a fresh view whenever something changes (batched to once per frame).
+let phonesPending = false;
+function phonesDirty() {
+  if (phonesPending || !Online.conns.size) return;
+  phonesPending = true;
+  setTimeout(() => {
+    phonesPending = false;
+    for (const p of app.players) if (Online.connected(p.id)) Online.send(p.id, phoneState(p));
+  }, 30);
+}
+
+const horseInfo = (h) => ({
+  id: h.id, no: horseNo(h), name: h.name, color: h.color, trait: h.trait,
+  odds: horseOdds(h).label, chance: Math.round(horseOdds(h).chance * 100),
+});
+
+// Everything one phone needs to draw its screen.
+function phoneState(p) {
+  const gp = app.gp;
+  const choice = app.choosing && app.race?.pendingChoice === app.choosing && choosersOf(app.choosing).includes(p)
+    ? {
+      icon: app.choosing.icon, prompt: app.choosing.prompt, verb: app.choosing.verb, count: app.choosing.count,
+      options: app.choosing.options.map(horseInfo),
+    }
+    : null;
+  let ceremony = null;
+  if (app.phase === 'final' && app.ceremony) {
+    const c = app.ceremony;
+    const role = p === c.champ ? 'champ' : p === c.second ? 'second' : p === c.loser ? 'loser' : null;
+    const chosen = c.st.pick && GP_PRIZES.choices.find((x) => x.id === c.st.pick);
+    const leftover = c.st.pick && GP_PRIZES.choices.find((x) => x.id !== c.st.pick);
+    let verdict = null;
+    if (c.st.target === p) verdict = '🍺💥 You SHOTGUN a beer!';
+    if (chosen && p === c.chooser) verdict = (verdict ? verdict + ' And ' : '') + `${chosen.icon} You ${chosen.label.toLowerCase()}!`;
+    if (leftover && c.second && p === c.loser) verdict = (verdict ? verdict + ' And ' : '') + `${leftover.icon} You get the leftover: ${leftover.label.toLowerCase()}!`;
+    ceremony = {
+      role,
+      champ: c.champ.name,
+      target: c.st.target?.name || null,
+      canTarget: role === 'champ' && !c.st.target,
+      targets: app.players.filter((x) => x !== c.champ).map((x) => ({ id: x.id, name: x.name })),
+      canPick: p === c.chooser && !c.st.pick,
+      choices: GP_PRIZES.choices.map(({ id, icon, label }) => ({ id, icon, label })),
+      verdict,
+    };
+  }
+  return {
+    t: 'state',
+    phase: app.phase,
+    label: String(raceLabel()),
+    me: { name: p.name, drunk: p.drunk, given: p.given, points: gp ? gp.points[p.id] || 0 : null },
+    players: app.players.map((x) => ({ name: x.name, ready: !!app.bets[x.id], me: x === p, phone: !!x.phone })),
+    horses: HORSES.map(horseInfo),
+    bet: app.bets[p.id] || null,
+    canBet: app.phase === 'betting',
+    choice,
+    result: app.phase === 'results' ? app.lastResults?.[p.id] || null : null,
+    gp: gp ? {
+      round: Math.min(gp.round, gp.rounds), rounds: gp.rounds,
+      table: gpRanking().map((x) => ({ name: x.name, points: gp.points[x.id] || 0, me: x === p })),
+    } : null,
+    ceremony,
+  };
+}
+
+// Live positions for the phones' mini track.
+function pushRace() {
+  if (!Online.conns.size || !app.race || app.phase !== 'race') return;
+  const race = app.race;
+  Online.broadcast({
+    t: 'race',
+    horses: HORSES.map((h) => {
+      const s = race.state[h.id];
+      const place = race.finishOrder.indexOf(h);
+      return [h.id, Math.round(s.position * 1000) / 1000, s.out ? s.out.label : place >= 0 ? ordinal(place + 1) : ''];
+    }),
+  });
+}
+
+Online.handlers = {
+  // A phone says hello: the same phone gets its player back, a new one joins.
+  hello(msg) {
+    const pid = String(msg.pid || '').slice(0, 64);
+    let name = String(msg.name || '').trim().slice(0, 16);
+    if (!pid || !name) return null;
+    let p = app.players.find((x) => x.phone === pid);
+    if (p) return p;
+    const taken = (n) => app.players.some((x) => x.name.toLowerCase() === n.toLowerCase());
+    for (let k = 2; taken(name); k++) name = `${String(msg.name).trim().slice(0, 13)} ${k}`;
+    p = { id: app.nextId++, name, drunk: 0, given: 0, phone: pid };
+    app.players.push(p);
+    return p;
+  },
+  joined(p) {
+    if (app.phase === 'lobby') renderLobby();
+    if (app.phase === 'betting') renderBetting();
+    Online.send(p.id, phoneState(p));
+    phonesDirty();
+  },
+  left() {
+    if (app.phase === 'lobby') renderLobby();
+    if (app.phase === 'betting') renderBetting();
+  },
+  message(playerId, msg) {
+    const p = playerById(playerId);
+    if (!p) return;
+    if (msg.t === 'bet' && app.phase === 'betting') {
+      const stake = Math.floor(Number(msg.stake));
+      if (!horseById(msg.horseId) || !(stake >= 1 && stake <= 99)) return;
+      app.bets[p.id] = { horseId: msg.horseId, stake };
+      if (app.activeId === p.id) selectBettor(nextLocalBettor());
+      else renderBetting();
+    } else if (msg.t === 'pick' && app.choosing && choosersOf(app.choosing).includes(p)) {
+      const ids = [...new Set([].concat(msg.targets || []))];
+      submitChoice(app.choosing, app.choosing.options.filter((o) => ids.includes(o.id)));
+    } else if (msg.t === 'ceremony' && app.phase === 'final' && app.ceremony) {
+      app.ceremony.act(msg.kind, msg.value, p);
+    }
+  },
+  status() {
+    renderPhonePanel();
+  },
+};
+
+// Lobby panel: button to open the room, then the QR code and code to join.
+function renderPhonePanel() {
+  const el = $('#phone-panel');
+  if (!el) return;
+  if (!Online.active && Online.status !== 'error' && Online.status !== 'unavailable') {
+    el.innerHTML = `<button id="phones-on" class="btn">📱 Let phones join</button>`;
+    return;
+  }
+  if (Online.status !== 'open') {
+    el.innerHTML = Online.status === 'starting'
+      ? '<div class="hint">Opening a room…</div>'
+      : `<div class="hint">${esc(Online.error)}</div><button id="phones-on" class="btn">Try again</button>`;
+    return;
+  }
+  const url = Online.joinUrl();
+  const local = location.protocol === 'file:';
+  let qr = '';
+  if (typeof qrcode !== 'undefined') {
+    const q = qrcode(0, 'M');
+    q.addData(url);
+    q.make();
+    qr = q.createSvgTag({ cellSize: 5, margin: 2, scalable: true });
+  }
+  const n = app.players.filter((p) => p.phone && Online.connected(p.id)).length;
+  el.innerHTML = `
+    <div class="join-box">
+      <div class="join-qr">${qr}</div>
+      <div class="join-info">
+        <div class="label">Room code</div>
+        <div class="join-code">${Online.code}</div>
+        <div class="join-url">${esc(url.replace(/^https?:\/\//, ''))}</div>
+        <div class="hint">${plural(n, 'phone')} connected</div>
+        ${local ? '<div class="join-warn">Phones can only open the join page once the game is online (e.g. GitHub Pages).</div>' : ''}
+        <button id="phones-off" class="btn btn-ghost">Close the room</button>
+      </div>
+    </div>`;
+}
+
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#phones-on')) { Online.stop(); Online.start(); renderPhonePanel(); }
+  if (e.target.closest('#phones-off')) {
+    if (!confirm('Close the room? Phones will be disconnected.')) return;
+    Online.stop();
+    renderLobby();
+  }
 });
 
 // ================= Commentator button =================

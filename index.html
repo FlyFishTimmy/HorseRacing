@@ -28,6 +28,7 @@
         <button class="btn">Add</button>
       </form>
       <ul id="lobby-players" class="chips"></ul>
+      <div id="phone-panel" class="phone-panel"></div>
       <div id="gp-length" class="gp-length">
         <span class="label">Grand Prix length</span>
         <button class="btn btn-ghost gp-step" data-step="-1" aria-label="Fewer races">−</button>
@@ -132,6 +133,8 @@
     </div>
   </section>
 
+  <script defer src="https://unpkg.com/peerjs@1/dist/peerjs.min.js"></script>
+  <script defer src="https://unpkg.com/qrcode-generator@1/qrcode.js"></script>
   <script src="js/horses.js"></script>
   <script src="js/events.js"></script>
   <script src="js/rules.js"></script>
@@ -139,6 +142,7 @@
   <script src="js/odds.js"></script>
   <script src="js/render.js"></script>
   <script src="js/anims.js"></script>
+  <script src="js/online.js"></script>
   <script src="js/music.js"></script>
   <script src="js/voice.js"></script>
   <script src="js/main.js"></script>
