@@ -4,6 +4,13 @@
 const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
 const DISPLAY_FONT = '"Luckiest Guy","Impact",sans-serif';
 
+// Track theme: 'christmas' (snow, candy canes, lights, reindeer) or 'classic'.
+// Add ?theme=classic to the URL for the old dirt track.
+const TRACK_THEME = (() => {
+  try { return new URLSearchParams(location.search).get('theme') || 'christmas'; } catch { return 'christmas'; }
+})();
+const XMAS = TRACK_THEME === 'christmas';
+
 // Knock-out poses that animate the horse off the track (they skip the grey-out).
 const EXIT_POSES = new Set(['carried', 'sink', 'twister', 'yanked', 'balloon']);
 
@@ -161,21 +168,27 @@ class TrackRenderer {
     const g = c.getContext('2d');
     const rng = seededRng(42);
     const grad = g.createLinearGradient(0, 0, 0, this.STANDS);
-    grad.addColorStop(0, '#2a1838');
-    grad.addColorStop(1, '#43294f');
+    grad.addColorStop(0, XMAS ? '#0f2342' : '#2a1838');
+    grad.addColorStop(1, XMAS ? '#1d3b63' : '#43294f');
     g.fillStyle = grad;
     g.fillRect(0, 0, c.width, c.height);
 
     // Banner along the top.
-    g.fillStyle = '#b3241d';
+    g.fillStyle = XMAS ? '#16612f' : '#b3241d';
     g.fillRect(0, 0, c.width, 18);
     g.fillStyle = '#ffc83d';
     g.font = `13px ${DISPLAY_FONT}`;
     g.textBaseline = 'middle';
-    g.fillText('★ DERBY DRINKS ★', 10, 10);
-    g.fillText('★ BET RESPONSIBLY-ISH', 160, 10);
+    g.fillText(XMAS ? '★ MERRY DERBY DRINKS ★' : '★ DERBY DRINKS ★', 10, 10);
+    g.fillText(XMAS ? 'HO HO HOLD MY DRINK' : '★ BET RESPONSIBLY-ISH', XMAS ? 176 : 160, 10);
+    if (XMAS) {   // snow piled on the banner edge
+      g.fillStyle = '#f4f8ff';
+      for (let x = 0; x < c.width; x += 6) g.fillRect(x, 17, 6, 2 + Math.round(rng() * 2));
+    }
 
-    const shirts = ['#e74c3c', '#f1c40f', '#3498db', '#ecf0f1', '#2ecc71', '#e67e22', '#9b59b6', '#1abc9c', '#fd79a8'];
+    const shirts = XMAS
+      ? ['#c0392b', '#e74c3c', '#1e8449', '#27ae60', '#a93226', '#f1c40f', '#c0392b', '#1e8449', '#196f3d']
+      : ['#e74c3c', '#f1c40f', '#3498db', '#ecf0f1', '#2ecc71', '#e67e22', '#9b59b6', '#1abc9c', '#fd79a8'];
     const skins = ['#f5cba7', '#e0ac69', '#c68642', '#8d5524', '#ffdbac'];
     for (let row = 0; row < 4; row++) {
       const y = 32 + row * 17;
@@ -194,6 +207,21 @@ class TrackRenderer {
         g.beginPath();
         g.arc(x + jitter, yy - 2, 3.6, 0, Math.PI * 2);
         g.fill();
+        if (XMAS && rng() < 0.45) {   // Santa hat
+          const hx = x + jitter;
+          g.fillStyle = '#d42a20';
+          g.beginPath();
+          g.moveTo(hx - 4, yy - 4);
+          g.lineTo(hx + 4, yy - 4);
+          g.lineTo(hx + 3, yy - 10);
+          g.closePath();
+          g.fill();
+          g.fillStyle = '#fff';
+          g.fillRect(hx - 4.5, yy - 5, 9, 2);
+          g.beginPath();
+          g.arc(hx + 3.2, yy - 10, 1.5, 0, Math.PI * 2);
+          g.fill();
+        }
       }
     }
     return c;
@@ -203,9 +231,11 @@ class TrackRenderer {
     const c = document.createElement('canvas');
     c.width = c.height = 160;
     const g = c.getContext('2d');
-    g.fillStyle = '#c08552';
+    g.fillStyle = XMAS ? '#e8eff8' : '#c08552';
     g.fillRect(0, 0, 160, 160);
-    const specks = ['#a96f3e', '#d49a64', '#b57a47', '#dcae7c', '#9c6538'];
+    const specks = XMAS
+      ? ['#ffffff', '#d7e2f0', '#f5f9ff', '#c9d7ea', '#dfe8f4']
+      : ['#a96f3e', '#d49a64', '#b57a47', '#dcae7c', '#9c6538'];
     for (let i = 0; i < 1100; i++) {
       g.fillStyle = specks[i % specks.length];
       const s = 1 + Math.random() * 2;
@@ -220,12 +250,50 @@ class TrackRenderer {
     pat.setTransform(new DOMMatrix([1, 0, 0, 1, -this.camX * 0.5, 0]));
     ctx.fillStyle = pat;
     ctx.fillRect(0, 0, this.W, this.STANDS);
-    ctx.fillStyle = '#1b0f24';
+    ctx.fillStyle = XMAS ? '#0b1730' : '#1b0f24';
     ctx.fillRect(0, this.STANDS - 6, this.W, 6);
+    if (XMAS) this.drawLights(this.STANDS - 13);
+  }
+
+  // A drooping string of blinking Christmas lights across the screen (world-anchored).
+  drawLights(y) {
+    const ctx = this.ctx;
+    const gap = 52, sag = 6;
+    const colors = ['#ff3b30', '#ffd60a', '#34c759', '#0a84ff', '#ff9f0a'];
+    const first = Math.floor(this.camX / gap) - 1;
+    ctx.strokeStyle = '#123018';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let k = first; k * gap < this.camX + this.W + gap; k++) {
+      const x0 = k * gap - this.camX;
+      ctx.moveTo(x0, y);
+      ctx.quadraticCurveTo(x0 + gap / 2, y + sag * 2, x0 + gap, y);
+    }
+    ctx.stroke();
+    for (let k = first; k * gap < this.camX + this.W + gap; k++) {
+      for (const f of [0.3, 0.7]) {
+        const x = k * gap + f * gap - this.camX;
+        const yy = y + sag * 2 * 2 * f * (1 - f) * 2 * 0.5 + 3;
+        const idx = (k * 2 + (f > 0.5 ? 1 : 0)) & 0xffff;
+        const on = Math.floor(this.time * 2 + idx * 0.37) % 3 !== 0;
+        const col = colors[idx % colors.length];
+        if (on) {
+          ctx.fillStyle = col + '55';
+          ctx.beginPath();
+          ctx.arc(x, yy, 8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = on ? col : '#3a3a3a';
+        ctx.beginPath();
+        ctx.ellipse(x, yy, 3.4, 4.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
 
   drawRail(y) {
     const ctx = this.ctx;
+    if (XMAS) return this.drawCandyRail(y);
     ctx.fillStyle = '#2e7d3b';
     ctx.fillRect(0, y, this.W, this.RAIL);
     ctx.fillStyle = '#f4f1e8';
@@ -234,6 +302,36 @@ class TrackRenderer {
       ctx.fillRect(wx - this.camX, y + 3, 3, this.RAIL - 4);
     }
     ctx.fillRect(0, y + 3, this.W, 3);
+  }
+
+  // Garland hedge with candy-cane posts and a red-and-white striped top rail.
+  drawCandyRail(y) {
+    const ctx = this.ctx;
+    ctx.fillStyle = '#1d5e30';
+    ctx.fillRect(0, y, this.W, this.RAIL);
+    ctx.fillStyle = '#2a7a40';
+    for (let wx = Math.floor(this.camX / 10) * 10; wx < this.camX + this.W + 10; wx += 10) {
+      ctx.beginPath();
+      ctx.arc(wx - this.camX, y + this.RAIL - 3, 5, Math.PI, 0);
+      ctx.fill();
+    }
+    const step = 60;
+    for (let wx = Math.floor(this.camX / step) * step; wx < this.camX + this.W + step; wx += step) {
+      const x = wx - this.camX;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(x, y + 3, 4, this.RAIL - 4);
+      ctx.fillStyle = '#d42a20';
+      for (let sy = y + 4; sy < y + this.RAIL - 2; sy += 4) ctx.fillRect(x, sy, 4, 2);
+      ctx.fillStyle = (wx / step) % 3 === 0 ? '#ffd60a' : '#d42a20';   // ornaments
+      ctx.beginPath();
+      ctx.arc(x + 30, y + 10, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const seg = 10;
+    for (let wx = Math.floor(this.camX / seg) * seg; wx < this.camX + this.W + seg; wx += seg) {
+      ctx.fillStyle = (wx / seg) % 2 ? '#d42a20' : '#fff';
+      ctx.fillRect(wx - this.camX, y + 2, seg, 4);
+    }
   }
 
   drawTrack() {
@@ -254,7 +352,7 @@ class TrackRenderer {
     ctx.fillStyle = shade;
     ctx.fillRect(0, top, this.W, h);
 
-    ctx.fillStyle = 'rgba(255,255,255,0.13)';
+    ctx.fillStyle = XMAS ? 'rgba(110,140,185,0.22)' : 'rgba(255,255,255,0.13)';
     for (let i = 1; i < this.horses.length; i++) ctx.fillRect(0, top + i * this.LANE, this.W, 1);
 
     this.drawRail(top + h);
@@ -263,8 +361,16 @@ class TrackRenderer {
     const iy = top + h + this.RAIL;
     const stripe = 80;
     for (let wx = Math.floor(this.camX / stripe) * stripe; wx < this.camX + this.W; wx += stripe) {
-      ctx.fillStyle = (wx / stripe) % 2 ? '#3b9149' : '#358442';
+      ctx.fillStyle = XMAS ? ((wx / stripe) % 2 ? '#f3f7fc' : '#e9f0f8') : ((wx / stripe) % 2 ? '#3b9149' : '#358442');
       ctx.fillRect(wx - this.camX, iy, stripe, this.INFIELD);
+    }
+    if (XMAS) {   // trees, snowmen and presents in the infield
+      const gap = 170, deco = ['🎄', '🎄', '☃️', '🎁', '🎄', '🦌', '🎁', '⛄'];
+      for (let k = Math.floor(this.camX / gap) - 1; k * gap < this.camX + this.W + gap; k++) {
+        const hsh = Math.abs(Math.sin(k * 12.9898) * 43758.5453) % 1;
+        const x = k * gap + hsh * 90 - this.camX;
+        emoji(ctx, deco[Math.floor(hsh * 997) % deco.length], x, iy + this.INFIELD / 2 + 1, 22);
+      }
     }
   }
 
@@ -276,13 +382,34 @@ class TrackRenderer {
       if (x < -40 || x > this.W + 40) continue;
       ctx.fillStyle = '#f4f1e8';
       ctx.fillRect(x - 2, this.STANDS - 30, 4, 30 + this.RAIL);
-      ctx.fillStyle = '#d6301f';
+      if (XMAS) {
+        ctx.fillStyle = '#d42a20';
+        for (let sy = this.STANDS - 28; sy < this.STANDS + this.RAIL; sy += 6) ctx.fillRect(x - 2, sy, 4, 3);
+      }
+      ctx.fillStyle = XMAS ? '#1d6b35' : '#d6301f';
       ctx.beginPath();
       ctx.arc(x, this.STANDS - 38, 14, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#fff';
+      ctx.strokeStyle = XMAS ? '#0f4a22' : '#fff';
       ctx.lineWidth = 3;
       ctx.stroke();
+      if (XMAS) {   // wreath berries and bow
+        ctx.fillStyle = '#ff3b30';
+        for (let a = 0; a < 6; a++) {
+          ctx.beginPath();
+          ctx.arc(x + Math.cos(a + 0.5) * 13, this.STANDS - 38 + Math.sin(a + 0.5) * 13, 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#d42a20';
+        ctx.beginPath();
+        ctx.moveTo(x, this.STANDS - 24);
+        ctx.lineTo(x - 7, this.STANDS - 29);
+        ctx.lineTo(x - 7, this.STANDS - 19);
+        ctx.lineTo(x + 7, this.STANDS - 29);
+        ctx.lineTo(x + 7, this.STANDS - 19);
+        ctx.closePath();
+        ctx.fill();
+      }
       ctx.fillStyle = '#fff';
       ctx.font = `16px ${DISPLAY_FONT}`;
       ctx.textAlign = 'center';
@@ -309,6 +436,13 @@ class TrackRenderer {
       this.horses.forEach((hr, i) => {
         ctx.fillStyle = hr.color;
         ctx.fillRect(x + 4, top + i * this.LANE + 3, 6, this.LANE - 6);
+        if (XMAS) {   // wrapped like presents
+          ctx.fillStyle = '#ffd60a';
+          ctx.fillRect(x + 4, this.laneMid(i) - 1.5, 6, 3);
+          ctx.beginPath();
+          ctx.arc(x + 7, this.laneMid(i) - 4, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.fillStyle = '#fff';
         ctx.font = `13px ${DISPLAY_FONT}`;
         ctx.textAlign = 'center';
@@ -327,14 +461,18 @@ class TrackRenderer {
     const sq = 7;
     for (let y = 0; y < h; y += sq) {
       for (let c = 0; c < 2; c++) {
-        ctx.fillStyle = ((y / sq + c) % 2) ? '#111' : '#fff';
+        ctx.fillStyle = ((y / sq + c) % 2) ? (XMAS ? '#c0221a' : '#111') : '#fff';
         ctx.fillRect(x + c * sq, top + y, sq, Math.min(sq, h - y));
       }
     }
     // Finish post and banner.
     ctx.fillStyle = '#f4f1e8';
     ctx.fillRect(x + 5, 20, 4, this.STANDS - 20 + this.RAIL);
-    ctx.fillStyle = '#d6301f';
+    if (XMAS) {
+      ctx.fillStyle = '#d42a20';
+      for (let sy = 50; sy < this.STANDS + this.RAIL; sy += 7) ctx.fillRect(x + 5, sy, 4, 3);
+    }
+    ctx.fillStyle = XMAS ? '#16612f' : '#d6301f';
     ctx.fillRect(x - 36, 22, 76, 26);
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 2;
@@ -344,6 +482,11 @@ class TrackRenderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('FINISH', x + 2, 37);
+    if (XMAS) {
+      emoji(ctx, '⭐', x + 7, 14, 18);
+      ctx.fillStyle = '#f4f8ff';
+      ctx.fillRect(x - 37, 20, 78, 3);
+    }
   }
 
   // ---------- Dust ----------
@@ -381,7 +524,7 @@ class TrackRenderer {
   drawParticles() {
     const ctx = this.ctx;
     for (const p of this.particles) {
-      ctx.fillStyle = `rgba(214,170,120,${(p.life / p.max) * 0.55})`;
+      ctx.fillStyle = XMAS ? `rgba(245,250,255,${(p.life / p.max) * 0.8})` : `rgba(214,170,120,${(p.life / p.max) * 0.55})`;
       ctx.beginPath();
       ctx.arc(p.x - this.camX, p.y, p.r, 0, Math.PI * 2);
       ctx.fill();
@@ -568,6 +711,7 @@ class TrackRenderer {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(s.sprite || '🏇', 0, 2);
+      if (XMAS && !s.sprite) drawReindeerKit(ctx, this.time + i);
       ctx.restore();
       ctx.fillStyle = h.color;
       ctx.strokeStyle = '#fff';
@@ -662,6 +806,7 @@ class TrackRenderer {
   // Track-wide effects: rain, blackout, lightning flash, bullet-time tint.
   drawWeather(race) {
     const ctx = this.ctx;
+    if (XMAS) this.drawSnowfall();
     for (const w of race.weather) {
       if (race.time > w.until) continue;
       const t = race.time - w.start;
@@ -704,6 +849,21 @@ class TrackRenderer {
     }
   }
 
+  // Gentle snow over the whole track, drifting with the camera.
+  drawSnowfall() {
+    const ctx = this.ctx;
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    for (let k = 0; k < 90; k++) {
+      const depth = 0.4 + (k % 5) * 0.15;   // nearer flakes fall faster and move more with the camera
+      const fall = 18 + depth * 26;
+      const x = (((k * 137.3 - this.camX * depth * 0.6 + Math.sin(this.time * 0.8 + k) * 12) % (this.W + 20)) + this.W + 20) % (this.W + 20) - 10;
+      const y = (k * 71.9 + this.time * fall) % (this.H + 10) - 5;
+      ctx.beginPath();
+      ctx.arc(x, y, 0.8 + depth * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   // Arrows at the left edge for horses that dropped off screen.
   drawOffscreen(race) {
     const ctx = this.ctx;
@@ -725,6 +885,41 @@ class TrackRenderer {
       ctx.fillText(`◀ ${i + 1}`, 24, y + 1);
     });
   }
+}
+
+// Antlers and a red nose for the horse, a Santa hat for the jockey. Drawn in the 🏇
+// emoji's own (unflipped) coordinates: the horse faces left, centred on (0, 2) at 42px.
+function drawReindeerKit(ctx, t) {
+  ctx.save();
+  ctx.shadowBlur = 0;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#74471f';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  for (const d of [0, 2.5]) {
+    const ax = -16.8 + d, ay = -7;
+    ctx.moveTo(ax, ay); ctx.lineTo(ax + 1, ay - 7);
+    ctx.moveTo(ax + 0.4, ay - 3); ctx.lineTo(ax - 2.2, ay - 5.5);
+    ctx.moveTo(ax + 0.8, ay - 5.2); ctx.lineTo(ax + 3, ay - 8);
+  }
+  ctx.stroke();
+  const glow = 0.3 + 0.15 * Math.sin(t * 5);
+  ctx.fillStyle = `rgba(255,50,50,${glow})`;
+  ctx.beginPath(); ctx.arc(-20.4, -1.2, 2.8, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#f0140f';
+  ctx.beginPath(); ctx.arc(-20.4, -1.2, 1.6, 0, Math.PI * 2); ctx.fill();
+  const hx = -7.4, hy = -11.2;
+  ctx.fillStyle = '#d42a20';
+  ctx.beginPath();
+  ctx.moveTo(hx - 3.6, hy);
+  ctx.quadraticCurveTo(hx - 1, hy - 7, hx + 4.5, hy - 4);
+  ctx.lineTo(hx + 3.4, hy);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(hx - 4, hy - 0.6, 8, 2);
+  ctx.beginPath(); ctx.arc(hx + 4.6, hy - 4, 1.4, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
 }
 
 function roundRect(ctx, x, y, w, h, r) {
