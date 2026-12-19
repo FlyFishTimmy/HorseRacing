@@ -54,7 +54,11 @@ point. Tap **CASH OUT** on your phone in time and you hand out stake × (multipl
 board at the crash and you drink your stake. Results are revealed one by one, from the biggest loser up to the
 biggest winner. Players can also be added on the laptop and cash out with the buttons under the screen.
 Settings (growth speed, crash odds, stakes, reveal timing) are in `ROCKET` at the top of `js/rocket.js`.
-Try it alone with `rocket.html?demo` (add `&crash=3` for a fixed crash point).
+With phones in the game, each round launches by itself once every phone has staked or sat out;
+the big screen shows who it is still waiting for (after 20 seconds a "Launch without …" button appears).
+Try it without phones with `rocket.html?demo`: two laptop players plus three pretend phone players (🤖)
+who stake, sit out and cash out on their own; the Launch button is always there in the demo
+(add `&crash=3` for a fixed crash point).
 
 ## Bauble Bandits 🎁 (third game)
 

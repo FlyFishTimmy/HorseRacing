@@ -70,6 +70,9 @@ const R = {
   milestones: new Set(),
   shake: 0,
   sparks: [],
+  out: new Set(),      // phone players who chose to sit this round out
+  autoAt: null,        // when everyone's in: the time the rocket launches by itself
+  waitSince: 0,
 };
 
 const playerById = (id) => R.players.find((p) => p.id === id);
@@ -119,6 +122,23 @@ function showScreen(name) {
 }
 
 // ---------- Round flow ----------
+const DEMO = new URLSearchParams(location.search).has('demo');
+// Players who stake on their own: phones, and the demo's pretend phones (bots).
+const onPhone = (p) => !!p.bot || !!(p.phone && Online.connected(p.id));
+const waitingFor = () => R.players.filter((p) => onPhone(p) && !R.bets[p.id] && !R.out.has(p.id));
+const hasPhones = () => R.players.some(onPhone);
+
+// Once every phone has staked or sat out, launch by itself after a short pause.
+function checkAllIn() {
+  const ready = R.phase === 'betting' && R.screen === 'game' && hasPhones() && !waitingFor().length
+    && Object.values(R.bets).some((b) => b.stake > 0);
+  if (ready && !R.autoAt) {
+    R.autoAt = performance.now() + 2500;
+    Commentator.say("Everyone's in! Here we go!", 'event', { maxAge: 2000 });
+  }
+  if (!ready) R.autoAt = null;
+}
+
 function setPhase(phase) {
   R.phase = phase;
   R.phaseAt = performance.now();
@@ -129,9 +149,12 @@ function setPhase(phase) {
 
 function startBetting() {
   R.bets = {};
+  R.out.clear();
+  R.autoAt = null;
+  R.waitSince = performance.now();
   for (const p of R.players) {
     // Laptop players start in with their last stake; phone players bet on their phones.
-    if (!(p.phone && Online.connected(p.id))) R.bets[p.id] = { stake: R.lastStake[p.id] ?? ROCKET.defaultStake, cashedAt: null };
+    if (!onPhone(p)) R.bets[p.id] = { stake: R.lastStake[p.id] ?? ROCKET.defaultStake, cashedAt: null };
   }
   R.t = 0; R.m = 1; R.rate = ROCKET.growth; R.path = [[0, 1]];
   R.results = []; R.revealIdx = -1; R.milestones.clear(); R.sparks = [];
@@ -142,13 +165,18 @@ function startBetting() {
   Music.setIntensity(0);
   setPhase('betting');
   Commentator.say(`Round ${R.round}. Place your stakes!`, 'big', { maxAge: 3000 });
+  if (DEMO) demoBotsBet();
 }
 
 function launch() {
   const bettors = R.players.filter((p) => R.bets[p.id]?.stake > 0);
   if (!bettors.length) return;
+  if (R.phase !== 'betting') return;
   for (const p of R.players) if (R.bets[p.id] && !(R.bets[p.id].stake > 0)) delete R.bets[p.id];
+  R.autoAt = null;
   R.crash = crashPoint();
+  const fixed = Number(new URLSearchParams(location.search).get('crash'));   // demo: &crash=3 for a fixed crash point
+  if (DEMO && fixed >= 1) R.crash = fixed;
   setPhase('countdown');
   Music.play('suspense');
 }
@@ -159,6 +187,8 @@ function liftOff() {
   Music.sting('go');
   Commentator.say('Lift off!', 'big', { maxAge: 1500 });
   Online.broadcast({ t: 'tick', m: R.m, rate: R.rate });
+  // Demo bots each pick a point to cash out at (some get greedy and ride to the crash).
+  for (const p of R.players) if (p.bot) p.target = 1.1 + -Math.log(1 - Math.random()) * 1.4;
 }
 
 // Cash out a player at the current multiplier (from a phone, or a button on the big screen).
@@ -268,10 +298,17 @@ $('#rk-next').addEventListener('click', () => { R.round++; startBetting(); });
 function renderControls() {
   const ph = R.phase;
   const n = Object.values(R.bets).filter((b) => b.stake > 0).length;
-  $('#rk-launch').hidden = ph !== 'betting';
-  $('#rk-launch').disabled = n === 0;
-  const waiting = R.players.filter((p) => p.phone && Online.connected(p.id) && !R.bets[p.id]).length;
-  $('#rk-launch').textContent = waiting ? `🚀 Launch (${waiting} still betting)` : '🚀 Launch';
+  checkAllIn();
+  const waiting = waitingFor().length;
+  // With phones the round launches by itself once everyone is in. The button is there
+  // in the demo, in laptop-only games, and (as "launch anyway") after a long wait.
+  const longWait = performance.now() - R.waitSince > 20000;
+  const btn = $('#rk-launch');
+  btn.hidden = ph !== 'betting' || !!R.autoAt || !(DEMO || !hasPhones() || longWait);
+  btn.disabled = n === 0;
+  btn.classList.toggle('btn-gold', !waiting);
+  btn.classList.toggle('btn-ghost', !!waiting);
+  btn.textContent = waiting ? `🚀 Launch without ${waiting === 1 ? waitingFor()[0].name : `${waiting} players`}` : '🚀 Launch';
   $('#rk-skip').hidden = ph !== 'crashed' && ph !== 'reveal';
   $('#rk-next').hidden = ph !== 'summary';
   $('#rk-lobby').disabled = ph !== 'betting' && ph !== 'summary';
@@ -281,17 +318,20 @@ function renderBets() {
   const ph = R.phase;
   $('#rk-bets').innerHTML = R.players.map((p) => {
     const b = R.bets[p.id];
-    const onPhone = p.phone && Online.connected(p.id);
-    const name = `<span class="n">${onPhone ? '📱 ' : ''}${esc(p.name)}</span>`;
+    const phone = onPhone(p);
+    const name = `<span class="n">${p.bot ? '🤖 ' : phone ? '📱 ' : ''}${esc(p.name)}</span>`;
     if (ph === 'betting') {
-      if (onPhone) return `<div class="rk-bet${b ? ' ready' : ''}">${name}<span class="s">${b ? `${plural(b.stake, 'sip')} ✓` : 'betting…'}</span></div>`;
+      if (phone) {
+        if (R.out.has(p.id)) return `<div class="rk-bet out">${name}<span class="s">sitting out</span></div>`;
+        return `<div class="rk-bet${b ? ' ready' : ' waiting'}">${name}<span class="s">${b ? `${plural(b.stake, 'sip')} ✓` : '⏳ not in yet'}</span></div>`;
+      }
       const stake = b?.stake ?? 0;
       return `<div class="rk-bet${stake ? ' ready' : ' out'}">${name}
         <span class="stepper"><button class="btn btn-ghost" data-stake="${p.id}" data-d="-1">−</button><b>${stake || 'out'}</b><button class="btn btn-ghost" data-stake="${p.id}" data-d="1">+</button></span></div>`;
     }
     if (!b) return `<div class="rk-bet out">${name}<span class="s">watching</span></div>`;
     if (b.cashedAt != null) return `<div class="rk-bet cashed">${name}<span class="s">${fmtMult(b.cashedAt)} → ${rocketPayout(b.stake, b.cashedAt)} 🫵</span></div>`;
-    if (ph === 'flight' && !onPhone) return `<div class="rk-bet">${name}<button class="btn btn-gold cash" data-cash="${p.id}">CASH OUT</button></div>`;
+    if (ph === 'flight' && !phone) return `<div class="rk-bet">${name}<button class="btn btn-gold cash" data-cash="${p.id}">CASH OUT</button></div>`;
     if (ph === 'flight' || ph === 'countdown') return `<div class="rk-bet">${name}<span class="s">${plural(b.stake, 'sip')} riding…</span></div>`;
     return `<div class="rk-bet busted">${name}<span class="s">💥 ${plural(b.stake, 'sip')}</span></div>`;
   }).join('');
@@ -341,7 +381,7 @@ function phoneState(p) {
     crash: ['crashed', 'reveal', 'summary'].includes(R.phase) ? R.crash : null,
     countdown: R.phase === 'countdown' ? Math.max(0, ROCKET.countdown - (performance.now() - R.phaseAt) / 1000) : null,
     result: mine ? { kind: mine.kind, sips: mine.sips, at: mine.at } : null,
-    players: R.players.map((x) => ({ name: x.name, ready: !!R.bets[x.id], me: x === p })),
+    players: R.players.map((x) => ({ name: x.name, ready: !!R.bets[x.id] || R.out.has(x.id), me: x === p })),
   };
 }
 
@@ -374,8 +414,8 @@ Online.handlers = {
     if (!p) return;
     if (msg.t === 'bet' && R.phase === 'betting' && R.screen === 'game') {
       const stake = Math.floor(Number(msg.stake));
-      if (stake === 0) delete R.bets[id];
-      else if (ROCKET.stakes.includes(stake)) { R.bets[id] = { stake, cashedAt: null }; R.lastStake[id] = stake; } else return;
+      if (stake === 0) { delete R.bets[id]; R.out.add(id); }
+      else if (ROCKET.stakes.includes(stake)) { R.bets[id] = { stake, cashedAt: null }; R.lastStake[id] = stake; R.out.delete(id); } else return;
       renderControls();
       renderBets();
       phonesDirty();
@@ -443,7 +483,11 @@ function frame(now) {
 
 function update(dt, now) {
   const since = (now - R.phaseAt) / 1000;
-  if (R.phase === 'countdown') {
+  if (R.phase === 'betting') {
+    if (R.autoAt && now >= R.autoAt) launch();
+    else if (!update.longWaitShown && now - R.waitSince > 20000) { update.longWaitShown = true; renderControls(); }
+    if (now - R.waitSince < 20000) update.longWaitShown = false;
+  } else if (R.phase === 'countdown') {
     const n = Math.ceil(ROCKET.countdown - since);
     if (n !== update.lastCount && n > 0) {
       update.lastCount = n;
@@ -462,6 +506,7 @@ function update(dt, now) {
         if (at === 3) Music.setIntensity(1);
       }
     }
+    for (const p of R.players) if (p.bot && R.bets[p.id]?.cashedAt == null && R.bets[p.id] && R.m >= p.target) cashOut(p.id);
     if (now - lastTick > 150) { lastTick = now; Online.broadcast({ t: 'tick', m: R.m, rate: R.rate }); }
     if (R.m >= R.crash) crash();
   } else if (R.phase === 'crashed' && since >= ROCKET.crashPause) {
@@ -663,6 +708,14 @@ function draw(now) {
     text('PLACE YOUR STAKES', W / 2, H * 0.32, 54, '#ffd76a');
     const n = Object.values(R.bets).filter((b) => b.stake > 0).length;
     text(`${plural(n, 'rider')} on board`, W / 2, H * 0.32 + 52, 22, 'rgba(255,255,255,0.75)', 'center', '"Rubik",sans-serif');
+    const waiting = waitingFor();
+    if (R.autoAt) {
+      text("EVERYONE'S IN! LAUNCHING…", W / 2, H * 0.32 + 100, 30, '#7dffb0');
+    } else if (waiting.length) {
+      text('⏳ WAITING FOR', W / 2, H * 0.32 + 96, 20, 'rgba(255,255,255,0.6)');
+      const names = waiting.map((p) => p.name).join(' · ');
+      text(names, W / 2, H * 0.32 + 128, names.length > 40 ? 22 : 30, '#ff9f9f');
+    }
   } else if (R.phase === 'countdown') {
     const n = Math.ceil(ROCKET.countdown - (now - R.phaseAt) / 1000);
     text(n > 0 ? String(n) : 'LIFT OFF!', W / 2, H * 0.38, 120, '#ffd76a');
@@ -721,14 +774,22 @@ showScreen('lobby');
 resize();
 requestAnimationFrame(frame);
 
-// Try it alone: rocket.html?demo adds four laptop players and launches a round.
-if (new URLSearchParams(location.search).has('demo')) {
-  for (const name of ['Ana', 'Ben', 'Cy', 'Dag']) R.players.push({ id: R.nextId++, name, drunk: 0, given: 0 });
+// Try it without phones: rocket.html?demo adds two laptop players (Ana, Ben) and three
+// pretend phone players (🤖 Cy, Dag, Eva) who stake after a few seconds, sometimes sit out,
+// and cash out on their own. Launch with the button, or wait for everyone to be in.
+function demoBotsBet() {
+  const round = R.round;
+  for (const p of R.players.filter((x) => x.bot)) {
+    setTimeout(() => {
+      if (R.round !== round || R.phase !== 'betting') return;
+      const stake = Math.random() < 0.15 ? 0 : 1 + Math.floor(Math.random() * 5);
+      Online.handlers.message(p.id, { t: 'bet', stake });
+    }, 2000 + Math.random() * 7000);
+  }
+}
+if (DEMO) {
+  for (const name of ['Ana', 'Ben']) R.players.push({ id: R.nextId++, name, drunk: 0, given: 0 });
+  for (const name of ['Cy', 'Dag', 'Eva']) R.players.push({ id: R.nextId++, name, drunk: 0, given: 0, bot: true });
   showScreen('game');
   startBetting();
-  setTimeout(() => {
-    launch();
-    const c = Number(new URLSearchParams(location.search).get('crash'));   // e.g. &crash=3 for a fixed crash point
-    if (c >= 1) R.crash = c;
-  }, 1200);
 }

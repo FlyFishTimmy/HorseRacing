@@ -27,6 +27,8 @@
 .rk-bet .s { color: var(--muted); font-size: 0.9rem; margin-left: auto; white-space: nowrap; }
 .rk-bet.ready { border-color: rgba(61, 220, 132, 0.6); }
 .rk-bet.out { opacity: 0.5; }
+.rk-bet.waiting { border-color: rgba(255, 159, 159, 0.7); animation: rk-wait 1.2s ease-in-out infinite; }
+@keyframes rk-wait { 50% { border-color: rgba(255, 159, 159, 0.2); } }
 .rk-bet.cashed { border-color: var(--green); background: rgba(61, 220, 132, 0.15); }
 .rk-bet.cashed .s { color: #7dffb0; font-weight: 800; }
 .rk-bet.busted { border-color: var(--red); background: rgba(255, 90, 78, 0.15); }
