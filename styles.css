@@ -581,7 +581,7 @@ body.xmas .xmas-lights {
 
 /* Title: Santa hat, trees, Julebord ribbon. */
 body.xmas .logo h1 { position: relative; }
-.title-hat { position: absolute; width: 0.95em; left: 0.01em; top: -0.5em; transform: rotate(-22deg); filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.4)); }
+.title-hat { position: absolute; width: 0.95em; left: -0.01em; top: -0.5em; transform: rotate(-22deg); filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.4)); }
 .logo-trees { font-size: 3rem; vertical-align: bottom; margin: 0 0.4rem; filter: drop-shadow(0 6px 6px rgba(0, 0, 0, 0.4)); }
 .julebord {
   position: relative; width: fit-content; margin: 1.1rem auto 0; padding: 0.45rem 1.4rem 0.3rem;
