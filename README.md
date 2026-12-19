@@ -67,4 +67,4 @@ Both PeerJS and the QR code library load from unpkg.com, so the big screen needs
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Play responsibly: drink water, know your limits, and never drink and drive.
+All rights reserved, see [LICENSE](LICENSE). The code is public to read, not to reuse. Play responsibly: drink water, know your limits, and never drink and drive.
