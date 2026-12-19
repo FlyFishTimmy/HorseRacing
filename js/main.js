@@ -40,8 +40,11 @@ function restartAnim(el, cls) {
   el.classList.add(cls);
 }
 
+const SCREEN_MUSIC = { lobby: 'lobby', betting: 'lobby', results: 'lobby', race: 'suspense', final: 'anthem' };
+
 function showScreen(name) {
   for (const el of document.querySelectorAll('.screen')) el.hidden = el.id !== `screen-${name}`;
+  Music.play(SCREEN_MUSIC[name] ?? null);
   window.scrollTo(0, 0);
 }
 
@@ -232,6 +235,7 @@ function startRace() {
   showScreen('race');
   $('#race-no').textContent = raceLabel();
   Commentator.stop();
+  Music.setIntensity(0);
   app.race = new Race(HORSES, RACE_EVENTS);
   app.race.interactive = true;
   app.choosing = null;
@@ -285,6 +289,7 @@ function startRace() {
     countdown(3, token, () => {
       app.racing = true;
       ticker("And they're off!");
+      Music.play('race');
       Commentator.call('off', {}, 'big', { maxAge: 2500 });
     });
   }, news ? news * BANNER_MS + 300 : 0);
@@ -297,6 +302,7 @@ function countdown(n, token, done) {
   el.textContent = n || 'GO!';
   restartAnim(el, 'pop');
   if (n) Commentator.say(String(n), 'big', { maxAge: 600 });
+  Music.sting(n ? 'beep' : 'go');
   if (n === 0) {
     setTimeout(() => (el.hidden = true), 700);
     return done();
@@ -348,6 +354,7 @@ function watchRace(now) {
   if (!w.stretch && lead.position > 0.8) {
     w.stretch = true;
     call('Into the final stretch!', 'stretch', {}, 'event');
+    Music.setIntensity(1);
   }
   if (runners.length > 1 && lead.position > 0.6 && race.time - w.neck > 6 && canCall) {
     const [a, b] = runners;
@@ -370,6 +377,7 @@ function watchRace(now) {
     w.winnerCalled = true;
     ticker(`🏆 ${race.finishOrder[0].name} wins it!`);
     Commentator.call('winner', { a: race.finishOrder[0].name }, 'big');
+    Music.sting('fanfare');
     if (!w.photo) startCine({ horseId: race.finishOrder[0].id, zoom: 1.5, scale: 0.35, ms: 1800 }, now);
   }
 }
@@ -378,6 +386,7 @@ function watchRace(now) {
 function openChoice(choice) {
   app.choosing = choice;
   endCine();   // zoom out so everyone can see the field
+  Music.play('suspense');
   const h = choice.horse;
   const backers = backersOf(h);
   const who = backers.length ? joinNames(backers.map((p) => esc(p.name))) : `Nobody backed ${esc(h.name)}, so the table`;
@@ -412,6 +421,7 @@ function openChoice(choice) {
     el.hidden = true;
     app.choosing = null;
     app.race.resolveChoice(choice, choice.options.filter((o) => picked.has(o.id)));
+    Music.play('race');
   });
   refresh();
   el.hidden = false;
@@ -433,11 +443,13 @@ function cineFor(entry) {
 
 function startCine(c, now) {
   app.cine = { horseId: c.horseId, zoom: c.zoom, scale: c.scale, until: now + c.ms };
+  Music.setSlowmo(true);
   $('.track-frame').classList.add('cinematic');
 }
 
 function endCine() {
   app.cine = null;
+  Music.setSlowmo(false);
   $('.track-frame').classList.remove('cinematic');
 }
 
@@ -446,6 +458,7 @@ function processLog(now) {
   while (w.logSeen < app.race.log.length) {
     const entry = app.race.log[w.logSeen++];
     const lines = resolveDrinks(entry);
+    if (entry.sting) Music.sting(entry.sting);
     if (app.racing) startCine(cineFor(entry), now);
     if (entry.big || !app.racing) queueBanner(entry, lines);
     else eventToast(entry, lines);
@@ -539,6 +552,7 @@ function nextBanner() {
   el.hidden = false;
   restartAnim(el, 'slam');
   Commentator.say(spokenBanner(entry, lines), 'big');
+  if (!entry.sting) Music.sting('boom');
   setTimeout(nextBanner, BANNER_MS);
 }
 
@@ -789,6 +803,7 @@ function renderCeremony(ranked) {
     if (t) {
       st.target = playerById(+t.dataset.target);
       Commentator.say(`${champ.name} has chosen! ${st.target.name}, shotgun that beer!`, 'big');
+      Music.sting('fanfare');
     } else if (pk) {
       st.pick = pk.dataset.pick;
       const c = GP_PRIZES.choices.find((x) => x.id === pk.dataset.pick);
@@ -796,6 +811,7 @@ function renderCeremony(ranked) {
       Commentator.say(second
         ? `${second.name} ${c.verb}! Which means ${loser.name} gets the leftovers: ${other.label}!`
         : `${loser.name} ${c.verb}!`, 'big');
+      Music.sting('sad');
     } else return;
     draw();
     const card = (t || pk) && el.querySelector(t ? '.champ' : chooser === loser ? '.loser' : '.second');
@@ -834,9 +850,22 @@ window.addEventListener('keydown', (e) => {
   renderVoiceBtn();
 });
 
+function renderMusicBtn() {
+  const btn = $('#music-btn');
+  btn.hidden = !Music.supported;
+  btn.classList.toggle('off', !Music.enabled);
+  btn.title = Music.enabled ? 'Music on (click to turn off)' : 'Music off (click to turn on)';
+}
+$('#music-btn').addEventListener('click', () => {
+  Music.setEnabled(!Music.enabled);
+  renderMusicBtn();
+});
+
 // ================= Init =================
+Music.init();
 Commentator.init();
 renderVoiceBtn();
+renderMusicBtn();
 app.renderer = new TrackRenderer($('#track'), HORSES);
 document.fonts?.ready.then(() => app.renderer.buildCrowd());
 $('#rules-list').innerHTML = RULES_TEXT.map((r) => `<li>${r}</li>`).join('');

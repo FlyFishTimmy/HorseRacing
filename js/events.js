@@ -30,6 +30,7 @@ const CHAOS = {
 //   big       full "BREAKING" banner plus a longer, slower slow-mo zoom
 //   when      (h, s, race) => bool   extra condition (global: (race) => bool)
 //   apply     (h, s, race) => text | { text, drink?, other?, icon?, say? }
+//   sting     optional sound effect when it fires: boom fanfare sad coins beep go (js/music.js)
 //   say       optional line for the commentator instead of the text: a string or (h, s, race) => string
 //   cine      optional camera override for the slow-mo shot: { zoom, scale, ms }
 //   drink     drinking prompt(s), a spec or array of specs: { who, kind: 'drink'|'give', sips }
@@ -227,6 +228,7 @@ const RACE_EVENTS = [
   },
   {
     id: 'heartbreak', icon: '💔', luck: 'bad', weight: 1, eliminates: true,
+    sting: 'sad',
     when: (h, s) => s.position > 0.4,
     apply: (h, s, race) => {
       comic(race, h, 'SOB!', '#8fc7ff');
@@ -396,6 +398,7 @@ const RACE_EVENTS = [
   },
   {
     id: 'strike', icon: '🪧', luck: 'bad', weight: 1, once: true, eliminates: true,
+    sting: 'sad',
     when: (h, s) => s.position > 0.3,
     apply: (h, s, race) => {
       comic(race, h, 'UNION!', '#ff5a4e');
@@ -540,6 +543,7 @@ const RACE_EVENTS = [
   },
   {
     id: 'proposal', icon: '💍', luck: 'bad', weight: 2,
+    sting: 'fanfare',
     apply: (h, s, race) => {
       race.pop(h, '💍');
       race.fx('cameo', h, { who: CREW.adrian, life: 2.5, dx: 36, prop: '😍' });
@@ -581,6 +585,7 @@ const RACE_EVENTS = [
   },
   {
     id: 'crush', icon: '😍', luck: 'bad', weight: 2,
+    sting: 'sad',
     when: (h, s, race) => !!race.randomOther(h, (o, os) => os.position < s.position - 0.03),
     apply: (h, s, race) => {
       const o = race.randomOther(h, (o2, os) => os.position < s.position - 0.03);
@@ -649,6 +654,7 @@ const RACE_EVENTS = [
   },
   {
     id: 'rocket', icon: '🚀', weight: 2, luck: 'good',
+    sting: 'go',
     apply: (h, s, race) => {
       race.pop(h, '💨');
       comic(race, h, 'WHOOSH!', '#ff9d00');
@@ -781,6 +787,7 @@ const RACE_EVENTS = [
   },
   {
     id: 'unicorn', icon: '🦄', weight: 1.2, luck: 'good', once: true,
+    sting: 'coins',
     say: (h) => `Magic on the track! ${h.name} is a unicorn now!`,
     when: (h, s) => !s.sprite,
     apply: (h, s, race) => {
@@ -882,10 +889,10 @@ const RACE_EVENTS = [
         if (result.total > 0) {
           race.pop(h, '💰');
           comic(race, h, 'JACKPOT!', '#3ddc84');
-          race.announce(h, { icon: '🤑', text: `${h.name} WINS ${result.total} on the slots!`, drink: hand(result.total), cine: shot });
+          race.announce(h, { icon: '🤑', text: `${h.name} WINS ${result.total} on the slots!`, drink: hand(result.total), cine: shot, sting: 'coins' });
         } else {
           comic(race, h, 'BUST!', '#ff5a4e');
-          race.announce(h, { icon: '💸', text: `${h.name} loses the 3-sip stake on the slots`, drink: sip(3), cine: shot });
+          race.announce(h, { icon: '💸', text: `${h.name} loses the 3-sip stake on the slots`, drink: sip(3), cine: shot, sting: 'sad' });
         }
       });
       return { text: `${h.name} stops at the HOOF FORTUNE slot machine and bets 3 sips!`, drink: null };
@@ -1076,6 +1083,7 @@ const RACE_EVENTS = [
   },
   {
     id: 'freeround', icon: '🥃', target: 'global', weight: 2,
+    sting: 'fanfare',
     apply: (h, s, race) => {
       race.fx('jumbotron', null, { icon: '🥃', text: 'FREE ROUND!' });
       return 'The bar announces a FREE ROUND!';

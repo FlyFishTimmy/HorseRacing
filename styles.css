@@ -497,4 +497,6 @@ input:focus { border-color: var(--gold); }
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4); transition: transform 0.1s;
 }
 .voice-btn:hover { transform: scale(1.08); }
+.music-btn { right: 72px; }
+.music-btn.off { opacity: 0.45; text-decoration: line-through; }
 .voice-btn[hidden] { display: none; }

@@ -167,6 +167,7 @@ const Commentator = {
   stop() {
     this.queue = [];
     this.cutCurrent();
+    Music.duck(false);
   },
 
   cutCurrent() {
@@ -186,8 +187,9 @@ const Commentator = {
       const limit = item.maxAge ?? (item.level === 'big' ? Infinity : VOICE.staleMs);
       if (Date.now() - item.at < limit) break;
     }
-    if (!item) return;
+    if (!item) return Music.duck(false);
     this.current = item;
+    Music.duck(true);
     this.speakPart(item, 0);
   },
 

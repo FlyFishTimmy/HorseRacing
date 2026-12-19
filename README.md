@@ -14,6 +14,11 @@ A horse racing drinking game. Open `index.html` in a browser, no build step need
 (bottom right) cycles on / non-stop / big moments only / off; **M** mutes. Lines and voices are in `js/voice.js`,
 and events can have their own spoken line (`say` in `js/events.js`).
 
+**Music:** original tunes synthesized in the browser (no audio files): a saloon shuffle in the lobby, a
+galloping race theme that speeds up in the final stretch, suspense while players pick, and an anthem for the
+Grand Prix final, plus effects for breaking news, the countdown and the winner. It muffles in slow-mo and
+dips when the commentator talks. 🎵 (bottom right) turns it off. Songs are written as text in `js/music.js`.
+
 **Grand Prix mode:** 5 races in a row. On top of the sips, each player scores points every race for
 where their horse finishes (10-7-5-3-2-1). After race 5 comes the ceremony: the champion hands out a
 shotgun, second-to-last chooses an akevitt shot or a shotgun, and last place takes the other one.
@@ -35,6 +40,7 @@ event about 4 seconds in.
 | `js/odds.js` | Odds, worked out by simulating 400 seeded races |
 | `js/render.js` | Canvas track: camera (follow + slow-mo zoom), crowd, dust, horses, weather |
 | `js/anims.js` | Event animations (`ANIMS`): comic bursts, sniper, eagle, lightning, jumbotron… |
+| `js/music.js` | Music and sound effects: songs as text (`SONGS`), synth instruments, `Music.sting()` |
 | `js/voice.js` | Commentator: speech queue, priorities, race-call phrasings (`CALLS`) |
 | `js/main.js` | Game flow and screens: lobby, betting, race HUD, commentary, slow-mo director (`cineFor`), results |
 | `styles.css` | Styles |
