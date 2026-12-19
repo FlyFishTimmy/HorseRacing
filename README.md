@@ -56,6 +56,17 @@ biggest winner. Players can also be added on the laptop and cash out with the bu
 Settings (growth speed, crash odds, stakes, reveal timing) are in `ROCKET` at the top of `js/rocket.js`.
 Try it alone with `rocket.html?demo` (add `&crash=3` for a fixed crash point).
 
+## Bauble Bandits 🎁 (third game)
+
+A separate turn-based phone game at `bauble.html` (phones open `bauble-phone.html`); an original
+Christmas "collector" slot. Players take turns: pick a stake (1-5) and SPIN. Four of the crew (Jonatan,
+Herman S, Herman O, Noah, Adrian, Simen, Filip, Sander, Victor and Jonas) are let loose on a grid of
+baubles, each hunting one colour, stepping to touching baubles of their colour while new ones snow in.
+❄️ grows the grid, 🎁 doubles a bandit's colour, three 🌟 start the Juleaften bonus (3 free spins on a
+big grid), 🍺 SKÅL makes everyone drink 1. The first 8 points pay nothing; after that the spinner hands
+out (points − 8) × stake ÷ 6 sips (max 20), otherwise they drink their stake. With stake 2 about half the
+turns win (typically 3 sips). Rules and odds are in `js/bauble-logic.js`; try it with `bauble.html?demo`.
+
 ## Putting it online
 
 The game is static files, so any static host works. The phones connect through PeerJS (a free public
@@ -82,6 +93,7 @@ Both PeerJS and the QR code library load from unpkg.com, so the big screen needs
 | `js/online.js` | Phone rooms for the host: room codes, PeerJS connections, message types (`Online`) |
 | `phone.html`, `js/phone.js`, `phone.css` | The phone controller page |
 | `rocket.html`, `js/rocket.js`, `rocket-phone.html`, `js/rocket-phone.js`, `rocket.css` | Reindeer Rocket: big screen, phone, styles |
+| `bauble.html`, `js/bauble.js`, `js/bauble-logic.js`, `bauble-phone.html`, `js/bauble-phone.js`, `bauble.css` | Bauble Bandits: big screen, rules, phone, styles |
 | `js/main.js` | Game flow and screens: lobby, betting, race HUD, commentary, slow-mo director (`cineFor`), results, what each phone is sent (`phoneState`) |
 | `styles.css` | Styles |
 

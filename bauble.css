@@ -1,0 +1,13 @@
+/* Bauble Bandits (bauble.html, bauble-phone.html). Builds on styles.css and rocket.css. */
+.bb-stake { display: flex; align-items: center; gap: 0.35rem; }
+.bb-stake .label { margin-right: 0.3rem; }
+.bb-stake button { width: 44px; height: 44px; padding: 0; font-size: 1.2rem; }
+.rk-bet.bb-current { border-color: var(--gold); background: rgba(255, 200, 61, 0.14); }
+.bbp-spin {
+  width: 100%; min-height: 30vh; border: 0; border-radius: 28px; cursor: pointer;
+  font-family: var(--display); font-size: clamp(2.6rem, 13vw, 4.2rem); color: #3a2500;
+  background: radial-gradient(circle at 50% 30%, #ffe08a, #f0a500); box-shadow: 0 10px 0 #a86f00, 0 18px 30px rgba(0, 0, 0, 0.4);
+  touch-action: manipulation;
+}
+.bbp-spin:active { transform: translateY(6px); box-shadow: 0 4px 0 #a86f00; }
+.bbp-live { font-family: var(--display); font-size: clamp(3.5rem, 18vw, 6rem); line-height: 1; color: #fff; }

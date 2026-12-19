@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bauble Bandits</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="rocket.css">
+  <link rel="stylesheet" href="bauble.css">
+</head>
+<body class="xmas bauble-host">
+  <button id="music-btn" class="voice-btn music-btn" title="Music" hidden>🎵</button>
+  <button id="voice-btn" class="voice-btn" title="Commentator" hidden>🔊</button>
+
+  <!-- ============ LOBBY ============ -->
+  <section id="screen-lobby" class="screen lobby">
+    <div class="logo">
+      <span class="rk-logo">🎄🦹</span>
+      <h1>Bauble<br>Bandits</h1>
+      <div class="julebord">🎄 Julebord 2027 🎄</div>
+      <p class="tagline">Stake sips · Let the crew loose · Grab every bauble</p>
+    </div>
+    <div class="panel lobby-panel">
+      <h2>Who's playing?</h2>
+      <form id="add-player">
+        <input id="player-name" placeholder="Enter a name (or join by phone)…" maxlength="16" autocomplete="off">
+        <button class="btn">Add</button>
+      </form>
+      <ul id="lobby-players" class="chips"></ul>
+      <div id="phone-panel" class="phone-panel"></div>
+      <button id="to-game" class="btn btn-big btn-gold" disabled>🎁 Start</button>
+      <details class="rules">
+        <summary>How it works</summary>
+        <ul>
+          <li>Players take turns. On your turn, pick a stake (1–5 sips) and hit <b>SPIN</b>.</li>
+          <li>Four of the crew are let loose on a grid of baubles, each hunting one colour. They run from bauble to bauble, grabbing points, and new baubles snow in behind them.</li>
+          <li>❄️ grows the grid · 🎁 doubles that bandit's colour · 🌟🌟🌟 starts the <b>Juleaften bonus</b> (3 free spins on a big grid) · 🍺 <b>SKÅL</b>: everyone drinks 1.</li>
+          <li>The first 8 points pay nothing. After that you hand out (points − 8) × stake ÷ 6 sips, up to 20. Win nothing and you drink your stake.</li>
+        </ul>
+      </details>
+    </div>
+    <div class="game-links">
+      <a class="game-switch" href="index.html">🏇 Derby Drinks</a>
+      <a class="game-switch" href="rocket.html">🚀 Reindeer Rocket</a>
+    </div>
+  </section>
+
+  <!-- ============ GAME ============ -->
+  <section id="screen-game" class="screen rk-game" hidden>
+    <div class="rk-top">
+      <div class="rk-round" id="bb-turn">Turn 1</div>
+      <div class="rk-history" id="bb-history"></div>
+      <div class="rk-room" id="bb-room"></div>
+    </div>
+    <div class="rk-stage">
+      <canvas id="bb-canvas"></canvas>
+      <div id="bb-reveal" class="rk-reveal" hidden></div>
+    </div>
+    <div class="rk-bottom">
+      <div id="bb-players" class="rk-bets"></div>
+      <div class="rk-controls">
+        <div id="bb-stake" class="bb-stake" hidden></div>
+        <button id="bb-spin" class="btn btn-big btn-gold">🎰 SPIN</button>
+        <button id="bb-skip" class="btn btn-ghost">Skip turn</button>
+        <button id="bb-fast" class="btn btn-ghost" hidden>Faster ⏩</button>
+        <button id="bb-lobby" class="btn btn-ghost">Lobby</button>
+      </div>
+    </div>
+  </section>
+
+  <script defer src="https://unpkg.com/peerjs@1/dist/peerjs.min.js"></script>
+  <script defer src="https://unpkg.com/qrcode-generator@1/qrcode.js"></script>
+  <script src="js/online.js"></script>
+  <script src="js/music.js"></script>
+  <script src="js/voice.js"></script>
+  <script src="js/bauble-logic.js"></script>
+  <script src="js/bauble.js"></script>
+</body>
+</html>
